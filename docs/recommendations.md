@@ -1,10 +1,10 @@
 # Similar journal suggestions
 
-Similar journals finds venues with overlapping research topics and favours those with comparable OpenAlex citation indicators. Check the journal's scope before submitting. Keyword discovery remains in the main search results.
+Alternative journals finds venues with overlapping research topics and favours those with comparable OpenAlex citation indicators. Check the journal's scope before submitting. Optionally enter research keywords beneath the main search box. When supplied, suggestions use the catalogue’s OpenAlex topic search and exclude the reference journal.
 
 ## Interface
 
-Open **Similar journals** inside a journal card to load suggestions. The first six matches appear immediately after loading. **Show more** adds up to six at a time, with a maximum of 24. **Show fewer** returns to the first six. Closing and reopening the section preserves its loaded list.
+Open **Alternative journals** inside a journal card to load suggestions. The first six matches appear immediately after loading. **Show more** adds up to six at a time, with a maximum of 24. **Show fewer** returns to the first six. Closing and reopening the section preserves its loaded list.
 
 Active filters apply to the ranked shortlist of up to 24 suggestions before the first six matches are shown. A filter can return fewer matches because its search is limited to that shortlist.
 
@@ -30,7 +30,7 @@ The main search accepts titles, ISSNs, initials and research keywords in one fie
 
 For `ML, PaSR, PDF`, PDF expands to probability density function only with a fluid/combustion context. PaSR and other recognised domain anchors remain required in the profile evidence, so a generic ML/PDF match from an unrelated field does not replace the requested domain. SGS/LES matching accepts direct topic-keyword support as well as heading evidence. Broader hints remain distinct from proof that methods occur together in one article.
 
-The optional Crossref check searches article titles only. It neither requests nor matches abstracts. The peer recommender makes no Crossref or OpenCitations request and introduces no paid service.
+With research keywords, **Find matching articles** in the alternatives section runs the existing Crossref title search. Each result links to a matching article. **Back to topic matches** restores the OpenAlex suggestions. A failed or empty article search leaves the topic suggestions visible. The default shortlist requires no external request.
 
 ## Preparation and verification
 

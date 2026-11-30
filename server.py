@@ -23,8 +23,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
-from catalogue import search_titles, search_profiles, snapshot, hydrate
-from recommendations import recommend
+from catalogue import search_titles, search_profiles, snapshot, hydrate, index
+from recommendations import PEER_LIMIT, recommend
 import oa_policy as oa
 
 JUFO = "https://jufo-rest.csc.fi/v2.1"
@@ -190,16 +190,21 @@ def search_prepared(query):
                                  for row in rows):
             return rows, False
 
-    related = search_profiles(concepts, TOPIC_VARIANTS, PROFILE_HINTS)
-    anchors = {label for concept, label in concepts.items()
-               if concept in PROFILE_HINTS or concept == "computational fluid dynamics"}
-    if anchors:
-        related = [row for row in related if anchors.intersection(row["profile_keywords"])]
+    related = search_research_topics(concepts)
     matches = {row["jufo_id"]: row for row in ([] if multiple else rows)}
     for row in related:
         matches[row["jufo_id"]] = row
 
     return list(matches.values()), True
+
+
+def search_research_topics(concepts):
+    related = search_profiles(concepts, TOPIC_VARIANTS, PROFILE_HINTS)
+    anchors = {label for concept, label in concepts.items()
+               if concept in PROFILE_HINTS or concept == "computational fluid dynamics"}
+    if anchors:
+        related = [row for row in related if anchors.intersection(row["profile_keywords"])]
+    return related
 
 
 def folded(text):
@@ -530,7 +535,21 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Invalid reference journal."})
                 return
             try:
-                rows, notice = recommend(int(reference))
+                keywords = parameters.get("keywords", [""])[0].strip()
+                if keywords:
+                    concepts = keyword_topics(keywords) if len(keywords) <= 160 else {}
+                    if not 1 <= len(concepts) <= 8:
+                        self.send_json(400, {"error": "Enter up to 8 research keywords (160 characters)."})
+                        return
+                    reference_id = int(reference)
+                    if reference_id not in index()[0]:
+                        raise KeyError(reference_id)
+                    rows = [row for row in search_research_topics(concepts) if row["jufo_id"] != reference_id][:PEER_LIMIT]
+                    for row in rows:
+                        row["recommendation_reason"] = "Matched keywords: " + ", ".join(row["profile_keywords"])
+                    notice = None
+                else:
+                    rows, notice = recommend(int(reference))
                 rows = hydrate(rows)
                 add_agreements(rows)
                 add_quartiles(rows)
@@ -540,7 +559,7 @@ class Handler(BaseHTTPRequestHandler):
             except KeyError:
                 self.send_json(404, {"error": "Reference journal not found."})
             except (OSError, ValueError):
-                self.send_json(502, {"error": "Similar journals are temporarily unavailable."})
+                self.send_json(502, {"error": "Alternative journals are temporarily unavailable."})
         elif url.path in ASSETS:
             filename, media = ASSETS[url.path]
             self.respond(200, media, (ROOT / filename).read_bytes())

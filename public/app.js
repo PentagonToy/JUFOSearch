@@ -2,6 +2,7 @@
 
 const form = document.querySelector("#search");
 const queryInput = document.querySelector("#query");
+const keywordsInput = document.querySelector("#research-keywords");
 const statusLine = document.querySelector("#status");
 const cards = document.querySelector("#cards");
 const notices = document.querySelector("#notices");
@@ -504,7 +505,7 @@ function rankings(journal) {
   return section;
 }
 
-function renderJournal(journal, signal) {
+function renderJournal(journal, signal, keywords) {
   const agreement = journal.agreement;
   const oa = journal.external?.oa_info;
   const level = journal.level == null ? "Unclassified" : "Level " + journal.level;
@@ -599,7 +600,7 @@ function renderJournal(journal, signal) {
     indexing.append(link("Clarivate Master Journal List", "https://mjl.clarivate.com/"));
     notes.append(indexing);
   }
-  article.append(rankings(journal), similarJournals(journal, signal), oaGuidance(journal, signal), notes);
+  article.append(rankings(journal), alternativeJournals(journal, signal, keywords), oaGuidance(journal, signal), notes);
   const sources = element("div", null, "sources");
   sources.append(link("JUFO record", "https://jufo-rest.csc.fi/v2.1/channel/" + journal.jufo_id));
   article.append(sources);
@@ -941,24 +942,34 @@ function oaGuidance(journal, signal) {
   return section;
 }
 
-function similarJournals(journal, signal) {
+function alternativeJournals(journal, signal, keywords) {
   const section = element("details", null, "similar");
-  const summary = sectionSummary("Similar journals", "peers");
-  section.append(summary);
-  const status = element("p", "Finding similar journals…", "metadata");
+  const summary = sectionSummary("Alternative journals", "peers");
+  const controls = element("div");
+  controls.hidden = true;
+  section.append(summary, controls);
+  const articleButton = element("button", "Find matching articles", "text-button");
+  articleButton.type = "button";
+  const articleStatus = element("p", null, "metadata");
+  articleStatus.setAttribute("role", "status");
+  articleStatus.hidden = true;
+  controls.append(articleButton, articleStatus);
+  const status = element("p", "Finding alternative journals…", "metadata");
   status.setAttribute("role", "status");
-  let data, pending = false, displayedFilters;
+  let data, articleData, displayedFilters;
+  let pending = false, showingArticles = false;
   const render = () => {
     const active = selectedFilters();
     const currentFilters = JSON.stringify(active);
     if (currentFilters === displayedFilters) return;
     displayedFilters = currentFilters;
-    while (section.lastElementChild !== summary) section.lastElementChild.remove();
+    while (section.lastElementChild !== controls) section.lastElementChild.remove();
+    const result = showingArticles ? articleData : data;
     const peers = active.length
-      ? data.results.filter(row => passesFilters(journalFacts(row), active))
-      : data.results;
+      ? result.results.filter(row => passesFilters(journalFacts(row), active))
+      : result.results;
     if (!peers.length) {
-      status.textContent = data.notices[0] || (active.length ? "No suggestions match the current filters." : "No similar journals found.");
+      status.textContent = result.notices[0] || (active.length ? "No suggestions match the current filters." : "No alternative journals found.");
       section.append(status);
       return;
     }
@@ -968,7 +979,9 @@ function similarJournals(journal, signal) {
         const card = element("article", null, "peer");
         const heading = element("h3");
         const anchor = element("a", row.title);
-        anchor.href = "/?" + new URLSearchParams({q: row.issn_electronic || row.issn_print || row.title, from:"similar"});
+        const address = new URLSearchParams({q: row.issn_electronic || row.issn_print || row.title, from: "similar"});
+        if (keywords) address.set("keywords", keywords);
+        anchor.href = "/?" + address;
         heading.append(anchor);
         const ranks = element("div", null, "peer-ranks");
         ranks.append(rankBadge(row.level == null ? "JUFO unclassified" : "JUFO " + row.level, row.level));
@@ -988,13 +1001,23 @@ function similarJournals(journal, signal) {
           support.addEventListener("click", () => showAgreement(row, sciFree(row.title)));
           fees.append(support);
         } else fees.append(link("Check Aalto support", sciFree(row.title)));
-        card.append(heading, element("p", publisherName(row), "peer-publisher"), ranks, fees, element("p", row.recommendation_reason));
+        card.append(heading, element("p", publisherName(row), "peer-publisher"), ranks, fees);
+        const work = row.examples?.[0];
+        if (work) {
+          const evidence = element("p");
+          evidence.append(link(work.title, "https://doi.org/" + encodeURI(work.doi)));
+          card.append(evidence);
+        } else if (row.recommendation_reason) {
+          card.append(element("p", row.recommendation_reason));
+        }
         list.append(card);
       }
     };
     const pageSize = 6;
     append(peers.slice(0, pageSize));
-    section.append(element("p", "JUFO · OpenAlex", "metadata"), list);
+    const basis = showingArticles ? "Matching article titles · Crossref"
+      : keywords ? "Research keywords: " + keywords : "Based on this journal’s topics";
+    section.append(element("p", basis, "metadata"), list);
     if (peers.length > pageSize) {
       const more = element("button", null, "secondary");
       more.type = "button";
@@ -1021,24 +1044,64 @@ function similarJournals(journal, signal) {
     }
   };
 
+  articleButton.addEventListener("click", async () => {
+    if (articleButton.getAttribute("aria-disabled") === "true") return;
+    if (!articleData) {
+      articleButton.setAttribute("aria-disabled", "true");
+      articleStatus.textContent = "Searching article titles…";
+      articleStatus.hidden = false;
+      try {
+        const query = new URLSearchParams({q: keywords, mode: "articles"});
+        const response = await fetch("/api/search?" + query, {signal});
+        if (!response.ok) throw new Error("Article search unavailable");
+        const result = await response.json();
+        if (signal.aborted) return;
+        const results = result.results.filter(row => row.jufo_id !== journal.jufo_id);
+        if (!results.length) {
+          articleStatus.textContent = result.notices[0] || "No matching article titles found.";
+          return;
+        }
+        articleData = {...result, results};
+      } catch {
+        if (!signal.aborted) articleStatus.textContent = "Article search unavailable. Try again.";
+        return;
+      } finally {
+        articleButton.removeAttribute("aria-disabled");
+      }
+    }
+    showingArticles = !showingArticles;
+    articleButton.textContent = showingArticles ? "Back to topic matches" : "Find matching articles";
+    articleStatus.textContent = showingArticles ? articleData.notices.join(" ") : "";
+    articleStatus.hidden = !articleStatus.textContent;
+    displayedFilters = undefined;
+    render();
+  });
+
   const load = async () => {
     if (pending) return;
     pending = true;
     section.querySelector(".peer-retry")?.remove();
-    status.textContent = "Finding similar journals…";
+    status.textContent = "Finding alternative journals…";
     section.append(status);
+    let responseError;
     try {
-      const response = await fetch("/api/recommend?" + new URLSearchParams({id: journal.jufo_id}), {signal});
+      const params = new URLSearchParams({id: journal.jufo_id});
+      if (keywords) params.set("keywords", keywords);
+      const response = await fetch("/api/recommend?" + params, {signal});
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
+      if (!response.ok) {
+        responseError = result.error;
+        throw new Error(responseError);
+      }
       if (signal.aborted) return;
       data = result;
+      controls.hidden = keywords.length < 2;
       render();
     } catch (error) {
       if (signal.aborted) return;
       data = undefined;
       displayedFilters = undefined;
-      status.textContent = "Similar journals unavailable.";
+      status.textContent = responseError || "Alternative journals unavailable.";
       section.append(status);
       const retry = element("button", "Try again", "text-button peer-retry");
       retry.type = "button";
@@ -1057,7 +1120,7 @@ function similarJournals(journal, signal) {
   return section;
 }
 
-function showResults(journals, signal) {
+function showResults(journals, signal, keywords) {
   const rows = journals.map(journal => ({
     values: journalFacts(journal),
     journal,
@@ -1106,7 +1169,7 @@ function showResults(journals, signal) {
     const start = page * size;
     const end = Math.min(start + size, filteredRows.length);
     const existing = new Map([...cards.children].map(card => [Number(card.dataset.jufoId), card]));
-    cards.replaceChildren(...filteredRows.slice(start, end).map(({journal}) => existing.get(journal.jufo_id) || renderJournal(journal, signal)));
+    cards.replaceChildren(...filteredRows.slice(start, end).map(({journal}) => existing.get(journal.jufo_id) || renderJournal(journal, signal, keywords)));
     filterStatus.textContent = filteredRows.length ? (pages > 1 ? `${start + 1}–${end} of ` : "")
       + `${filteredRows.length} ${filteredRows.length === 1 ? "journal" : "journals"}`
       + (filteredRows.length !== rows.length ? ` · Filtered from ${rows.length}` : "")
@@ -1171,7 +1234,7 @@ async function loadSearchPages(params, readPage, progress = () => {}, firstPage 
   return pages;
 }
 
-async function search(query, mode = "fast", remember = true) {
+async function search(query, mode = "fast", remember = true, keywords = keywordsInput.value.trim()) {
   if (remember) {
     recentSearches = recentQueries([query, ...recentSearches]);
     saveRecentSearches();
@@ -1188,6 +1251,7 @@ async function search(query, mode = "fast", remember = true) {
   const params = new URLSearchParams({q: queryKey, mode, batch: "5"});
   queryInput.value = query;
   const address = new URLSearchParams({q: query});
+  if (keywords) address.set("keywords", keywords);
   if (!remember) address.set("from", "similar");
   if (mode === "articles") address.set("mode", mode);
   history.replaceState(null, "", "?" + address);
@@ -1221,7 +1285,7 @@ async function search(query, mode = "fast", remember = true) {
       return pageData;
     }, count => { if (!request.signal.aborted) statusLine.textContent = "Loading remaining results… " + count; }, first => {
       if (request.signal.aborted) return;
-      showResults(first.results, request.signal);
+      showResults(first.results, request.signal, keywords);
       filters.hidden = true;
       pagination.hidden = true;
       bottomPagination.hidden = true;
@@ -1253,10 +1317,10 @@ async function search(query, mode = "fast", remember = true) {
       statusLine.textContent = "This abbreviation matches multiple titles. Compare titles and ISSNs.";
       statusLine.hidden = false;
     }
-    showResults(journals, request.signal);
+    showResults(journals, request.signal, keywords);
     articleSearch.hidden = !matchedTopic;
     articleSearch.textContent = mode === "articles" ? "Back to topic matches" : "Find matching articles";
-    articleSearch.onclick = () => search(query, mode === "articles" ? "fast" : "articles", remember);
+    articleSearch.onclick = () => search(query, mode === "articles" ? "fast" : "articles", remember, keywords);
     if (data.catalogue_checked) {
       const date = document.querySelector("#catalogue-date");
       date.textContent = "JUFO snapshot · " + data.catalogue_checked;
@@ -1275,7 +1339,7 @@ async function search(query, mode = "fast", remember = true) {
     if (mode === "articles") {
       const back = element("button", "Back to topic matches", "secondary");
       back.type = "button";
-      back.addEventListener("click", () => search(query, "fast", remember));
+      back.addEventListener("click", () => search(query, "fast", remember, keywords));
       cards.append(back);
     }
     cards.append(link("Search Aalto SciFree", sciFree(query)));
@@ -1310,8 +1374,14 @@ document.addEventListener("keydown", event => {
 form.addEventListener("submit", event => {
   event.preventDefault();
   const query = queryInput.value.trim();
+  const keywords = keywordsInput.value.trim();
   if (query.length >= 2) search(query);
-  else statusLine.textContent = "Enter a journal title, ISSN or research topic.";
+  else if (!query && keywords.length >= 2) search(keywords);
+  else {
+    statusLine.textContent = "Enter a journal title, ISSN or research topic.";
+    statusLine.hidden = false;
+    queryInput.focus();
+  }
 });
 queryInput.addEventListener("input", () => {
   const submit = document.querySelector("#search button[type=submit]");
@@ -1327,6 +1397,11 @@ renderRecentSearches();
 setupOAPreferences();
 const initialParams = new URLSearchParams(location.search);
 const initialQuery = initialParams.get("q");
+const initialKeywords = initialParams.get("keywords")?.trim();
+if (initialKeywords && initialKeywords.length <= 160) {
+  keywordsInput.value = initialKeywords;
+  keywordsInput.closest("details").open = true;
+}
 if (initialQuery?.trim().length >= 2 && initialQuery.length <= 160) {
   search(initialQuery.trim(), initialParams.get("mode") === "articles" ? "articles" : "fast", initialParams.get("from") !== "similar");
 }

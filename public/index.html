@@ -30,9 +30,15 @@
       <form id="search">
         <div class="search-row">
           <label for="query" class="sr-only">Journal title, ISSN, initials or keywords</label>
-          <input id="query" type="search" name="q" placeholder="Journal, ISSN or keywords" minlength="2" maxlength="160" required>
+          <input id="query" type="search" name="q" placeholder="Journal, ISSN or keywords" minlength="2" maxlength="160">
           <button class="primary" type="submit">Search</button>
         </div>
+        <details class="research-keywords">
+          <summary>Add research keywords</summary>
+          <label for="research-keywords">Research keywords</label>
+          <input id="research-keywords" type="search" maxlength="160" placeholder="e.g. CFD, ML, turbulence" aria-describedby="research-help">
+          <p id="research-help">Use commas to separate topics. Keywords guide the alternative journal suggestions.</p>
+        </details>
       </form>
       <div class="search-tools">
         <div id="recent-searches" class="recent-searches" role="group" aria-label="Recent searches on this browser" hidden>

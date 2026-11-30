@@ -30,13 +30,13 @@ Title and topic searches use prepared metadata. Ordinary searches do not wait fo
 
 Select **Find matching articles** to run the slower Crossref check. It searches article titles only, preserves the original keyword requirements, and provides DOI links. **Back to topic matches** restores discovery results. This is a sample, not an exhaustive literature search; incomplete metadata can hide genuine matches. External failures leave the prepared search available.
 
-The five most recent searches stay in the current browser's local storage. Opening a similar journal is navigation, so it does not add a recent search; its ISSN still identifies the lookup, while the search field shows the verified journal title. Reloading or opening that link in a new tab keeps this behaviour. **Clear history** removes them. Successful prepared responses are also kept in memory for five minutes, up to ten query pages; that cache is not shared between visitors.
+The five most recent searches stay in the current browser's local storage. Opening an alternative journal is navigation, so it does not add a recent search; its ISSN still identifies the lookup, while the search field shows the verified journal title. Reloading or opening that link in a new tab keeps this behaviour. **Clear history** removes them. Successful prepared responses are also kept in memory for five minutes, up to ten query pages; that cache is not shared between visitors.
 
 ## Read the results
 
 **Rankings** combines JUFO history and recent annual levels with a separate table of quartiles calculated from OpenAlex. The subject-area table includes the edition and snapshot date. Hover over a quartile for its field-specific rank. Assistive technology also receives the rank. The quartiles do not affect the default search order. See the [metric method and refresh procedure](metrics.md).
 
-**Similar journals** loads on demand. Active filters apply to the top 24 suggestions. The card shows the first six matches and reveals up to six more per click. The score combines topic overlap, shared subject rankings and the gap in OpenAlex two-year mean citedness, with a small penalty for a recorded JUFO level 0. See the [recommendation method](recommendations.md).
+**Alternative journals** loads on demand. Open **Add research keywords** below the search box to guide suggestions with your own topics while keeping the journal lookup. Active filters apply to the top 24 suggestions. The card shows the first six matches and reveals up to six more per click. The score combines topic overlap, shared subject rankings and the gap in OpenAlex two-year mean citedness, with a small penalty for a recorded JUFO level 0. See the [recommendation method](recommendations.md).
 
 The header uses the JUFOSearch wordmark without an icon. Headings, controls and body text share locally served IBM Plex Sans at 400, 500 and 600 weights, with the original font licence under `public/fonts/`.
 

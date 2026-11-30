@@ -139,6 +139,17 @@ class RecommendationTests(unittest.TestCase):
         self.assertFalse(any(row.get("level") in (2, 3) for row in rows[:12]))
         self.assertIn(58655, {row["jufo_id"] for row in rows[12:] if row.get("level") == 2})
 
+    def test_research_keywords_discover_alternatives_beyond_default_neighbors(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path = "/api/recommend?id=88900&keywords=CFD%2C+ML%2C+turbulence"
+        with patch.object(handler, "send_json") as response:
+            handler.do_GET()
+        status, data = response.call_args.args
+        self.assertEqual(status, 200)
+        rows = {row["jufo_id"]: row for row in data["results"]}
+        self.assertNotIn(88900, rows)
+        self.assertIn("CFD", rows[53957]["recommendation_reason"])
+
     def test_runtime_search_uses_compiled_indices_and_loads_only_matching_details(self):
         catalogue.index.cache_clear()
         catalogue.topic_index.cache_clear()
@@ -162,7 +173,8 @@ class RecommendationTests(unittest.TestCase):
 
     def test_recommendation_route_rejects_bad_and_unknown_identifiers(self):
         handler = server.Handler.__new__(server.Handler)
-        for query, expected in (("-1", 400), ("1 OR 1", 400), ("123456789", 400), ("99999999", 404)):
+        for query, expected in (("-1", 400), ("1 OR 1", 400), ("123456789", 400), ("99999999", 404),
+                                ("99999999&keywords=CFD", 404), ("88900&keywords=" + "a" * 161, 400)):
             handler.path = "/api/recommend?id=" + query
             with patch.object(handler, "send_json") as response:
                 handler.do_GET()
