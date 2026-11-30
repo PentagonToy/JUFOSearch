@@ -3,6 +3,7 @@
 const form = document.querySelector("#search");
 const queryInput = document.querySelector("#query");
 const keywordsInput = document.querySelector("#research-keywords");
+const appliedKeywords = document.querySelector("#applied-keywords");
 const statusLine = document.querySelector("#status");
 const cards = document.querySelector("#cards");
 const notices = document.querySelector("#notices");
@@ -150,28 +151,7 @@ function oaLabel(label, icon, source) {
   tip.append(element("span", oaDescriptions[label] || "Publishing model not confirmed in our sources. Check the journal website."));
   if (source?.provider) tip.append(element("small", source.provider + (source.as_of ? " · " + source.as_of : "")));
   badge.setAttribute("aria-describedby", tip.id);
-  if (typeof tip.showPopover === "function") {
-    const show = () => {
-      if (!tip.matches(":popover-open")) tip.showPopover();
-      const anchor = badge.getBoundingClientRect();
-      const bounds = tip.getBoundingClientRect();
-      tip.style.left = Math.max(12, Math.min(anchor.left, document.documentElement.clientWidth - bounds.width - 12)) + "px";
-      tip.style.top = (anchor.bottom + bounds.height + 8 < innerHeight
-        ? anchor.bottom + 8 : Math.max(12, anchor.top - bounds.height - 8)) + "px";
-    };
-    const hide = () => setTimeout(() => {
-      if (!badge.matches(":hover, :focus") && !tip.matches(":hover") && tip.matches(":popover-open")) tip.hidePopover();
-    }, 100);
-    badge.addEventListener("pointerenter", show);
-    badge.addEventListener("focus", show);
-    badge.addEventListener("click", show);
-    badge.addEventListener("pointerleave", hide);
-    badge.addEventListener("blur", hide);
-    tip.addEventListener("pointerleave", hide);
-  } else {
-    tip.hidden = true;
-    badge.title = tip.textContent;
-  }
+  bindHelpTip(badge, tip);
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -182,6 +162,31 @@ function oaLabel(label, icon, source) {
   badge.append(svg, element("span", label));
   wrapper.append(badge, tip);
   return wrapper;
+}
+
+function bindHelpTip(trigger, tip) {
+  if (typeof tip.showPopover === "function") {
+    const show = () => {
+      if (!tip.matches(":popover-open")) tip.showPopover();
+      const anchor = trigger.getBoundingClientRect();
+      const bounds = tip.getBoundingClientRect();
+      tip.style.left = Math.max(12, Math.min(anchor.left, document.documentElement.clientWidth - bounds.width - 12)) + "px";
+      tip.style.top = (anchor.bottom + bounds.height + 8 < innerHeight
+        ? anchor.bottom + 8 : Math.max(12, anchor.top - bounds.height - 8)) + "px";
+    };
+    const hide = () => setTimeout(() => {
+      if (!trigger.matches(":hover, :focus") && !tip.matches(":hover") && tip.matches(":popover-open")) tip.hidePopover();
+    }, 100);
+    trigger.addEventListener("pointerenter", show);
+    trigger.addEventListener("focus", show);
+    trigger.addEventListener("click", show);
+    trigger.addEventListener("pointerleave", hide);
+    trigger.addEventListener("blur", hide);
+    tip.addEventListener("pointerleave", hide);
+  } else {
+    tip.hidden = true;
+    trigger.title = tip.textContent;
+  }
 }
 
 function publishingInfo(journal) {
@@ -1016,7 +1021,7 @@ function alternativeJournals(journal, signal, keywords) {
     const pageSize = 6;
     append(peers.slice(0, pageSize));
     const basis = showingArticles ? "Matching article titles · Crossref"
-      : keywords ? "Research keywords: " + keywords : "Based on this journal’s topics";
+      : keywords ? "Shared topics · Refined by your keywords" : "Based on this journal’s topics";
     section.append(element("p", basis, "metadata"), list);
     if (peers.length > pageSize) {
       const more = element("button", null, "secondary");
@@ -1051,17 +1056,16 @@ function alternativeJournals(journal, signal, keywords) {
       articleStatus.textContent = "Searching article titles…";
       articleStatus.hidden = false;
       try {
-        const query = new URLSearchParams({q: keywords, mode: "articles"});
-        const response = await fetch("/api/search?" + query, {signal});
+        const query = new URLSearchParams({id: journal.jufo_id, keywords, mode: "articles"});
+        const response = await fetch("/api/recommend?" + query, {signal});
         if (!response.ok) throw new Error("Article search unavailable");
         const result = await response.json();
         if (signal.aborted) return;
-        const results = result.results.filter(row => row.jufo_id !== journal.jufo_id);
-        if (!results.length) {
+        if (!result.results.length) {
           articleStatus.textContent = result.notices[0] || "No matching article titles found.";
           return;
         }
-        articleData = {...result, results};
+        articleData = result;
       } catch {
         if (!signal.aborted) articleStatus.textContent = "Article search unavailable. Try again.";
         return;
@@ -1250,6 +1254,9 @@ async function search(query, mode = "fast", remember = true, keywords = keywords
     .replace(/\s*[,;，]\s*/g, ", ");
   const params = new URLSearchParams({q: queryKey, mode, batch: "5"});
   queryInput.value = query;
+  const terms = [...new Set(keywords.split(/[,;，]/).map(term => term.trim()).filter(Boolean))];
+  appliedKeywords.replaceChildren("Applied to alternatives", ...terms.map(term => element("span", term)));
+  appliedKeywords.hidden = !terms.length;
   const address = new URLSearchParams({q: query});
   if (keywords) address.set("keywords", keywords);
   if (!remember) address.set("from", "similar");
@@ -1376,7 +1383,10 @@ form.addEventListener("submit", event => {
   const query = queryInput.value.trim();
   const keywords = keywordsInput.value.trim();
   if (query.length >= 2) search(query);
-  else if (!query && keywords.length >= 2) search(keywords);
+  else if (!query && keywords.length >= 2) {
+    keywordsInput.value = "";
+    search(keywords);
+  }
   else {
     statusLine.textContent = "Enter a journal title, ISSN or research topic.";
     statusLine.hidden = false;
@@ -1394,6 +1404,9 @@ document.querySelector("#clear-recent").addEventListener("click", () => {
   queryInput.focus();
 });
 renderRecentSearches();
+const keywordHelp = document.querySelector("#keyword-help-button");
+keywordHelp.addEventListener("click", event => event.preventDefault());
+bindHelpTip(keywordHelp, document.querySelector("#keyword-tooltip"));
 setupOAPreferences();
 const initialParams = new URLSearchParams(location.search);
 const initialQuery = initialParams.get("q");

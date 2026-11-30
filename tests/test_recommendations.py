@@ -148,7 +148,44 @@ class RecommendationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         rows = {row["jufo_id"]: row for row in data["results"]}
         self.assertNotIn(88900, rows)
-        self.assertIn("CFD", rows[53957]["recommendation_reason"])
+        self.assertIn("CFD", rows[53957]["profile_keywords"])
+
+    def test_broad_keyword_keeps_aecs_alternatives_in_scope(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path = "/api/recommend?id=88900&keywords=ML"
+        with patch.object(handler, "send_json") as response:
+            handler.do_GET()
+        status, data = response.call_args.args
+        self.assertEqual(status, 200)
+        ids = {row["jufo_id"] for row in data["results"]}
+        self.assertIn(91703, ids)  # Energy and AI
+        self.assertTrue({54350, 81983}.isdisjoint(ids))  # Drug design and learning analytics
+
+    def test_article_evidence_respects_reference_scope(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path = "/api/recommend?id=88900&keywords=ML&mode=articles"
+        items = [
+            {"title": ["Machine learning example"], "container-title": [title], "ISSN": [issn], "DOI": doi}
+            for title, issn, doi in (
+                ("Engineering Applications of Computational Fluid Mechanics", "1997-003X", "10.1/example"),
+                ("Current Computer-Aided Drug Design", "1573-4099", "10.2/example"),
+                ("Applications in Energy and Combustion Science", "2666-352X", "10.3/example"),
+            )
+        ]
+        with (patch.object(server, "download", return_value=json.dumps({"message": {"items": items}})),
+              patch.object(handler, "send_json") as response):
+            handler.do_GET()
+        status, data = response.call_args.args
+        self.assertEqual(status, 200)
+        self.assertEqual([row["jufo_id"] for row in data["results"]], [70370])
+        self.assertEqual(data["results"][0]["examples"][0]["doi"], "10.1/example")
+
+    def test_combined_search_favors_explicit_combustion_and_flow_topics(self):
+        rows, is_topic = server.search_prepared("ml, cfd, combustion")
+        self.assertTrue(is_topic)
+        first_six = {row["jufo_id"] for row in rows[:6]}
+        self.assertTrue({77464, 53763, 88900} <= first_six)
+        self.assertTrue(all("powder" not in row["title"].casefold() for row in rows[:6]))
 
     def test_runtime_search_uses_compiled_indices_and_loads_only_matching_details(self):
         catalogue.index.cache_clear()

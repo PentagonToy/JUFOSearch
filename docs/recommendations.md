@@ -1,6 +1,6 @@
 # Similar journal suggestions
 
-Alternative journals finds venues with overlapping research topics and favours those with comparable OpenAlex citation indicators. Check the journal's scope before submitting. Optionally enter research keywords beneath the main search box. When supplied, suggestions use the catalogue’s OpenAlex topic search and exclude the reference journal.
+Alternative journals finds venues with overlapping research topics and favours those with comparable OpenAlex citation indicators. Check the journal's scope before submitting. Optionally enter research keywords beneath the main search box. When supplied, suggestions stay within the reference journal’s subject scope. Candidates need the same minimum topic overlap of 0.04 as the default shortlist. For equal keyword coverage, keyword relevance is weighted by the square root of this overlap. The reference journal is excluded.
 
 ## Interface
 
@@ -26,11 +26,11 @@ In the shipped data, Science is the sole suggestion for Nature. PLOS ONE appears
 
 ## Keyword discovery and evidence
 
-The main search accepts titles, ISSNs, initials and research keywords in one field. Ambiguous initials such as C&F preserve all matching identities. Exact titles take priority over topic interpretation. When ordinary title and recorded-initial matches fail, a compact query can match ordered prefixes of every significant title word, such as `Pro` + `C` + `I` or `J` + `Comp` + `Phys`. This is inferred abbreviation matching, not an official alias catalogue. Primary-title matches and greater word coverage rank first; ambiguous identities remain visible.
+The main search accepts titles, ISSNs, initials and research keywords in one field. For multiple keywords, equally broad matches rank higher when more concepts appear explicitly in substantial OpenAlex topic headings. Ambiguous initials such as C&F preserve all matching identities. Exact titles take priority over topic interpretation. When ordinary title and recorded-initial matches fail, a compact query can match ordered prefixes of every significant title word, such as `Pro` + `C` + `I` or `J` + `Comp` + `Phys`. This is inferred abbreviation matching, not an official alias catalogue. Primary-title matches and greater word coverage rank first; ambiguous identities remain visible.
 
 For `ML, PaSR, PDF`, PDF expands to probability density function only with a fluid/combustion context. PaSR and other recognised domain anchors remain required in the profile evidence, so a generic ML/PDF match from an unrelated field does not replace the requested domain. SGS/LES matching accepts direct topic-keyword support as well as heading evidence. Broader hints remain distinct from proof that methods occur together in one article.
 
-With research keywords, **Find matching articles** in the alternatives section runs the existing Crossref title search. Each result links to a matching article. **Back to topic matches** restores the OpenAlex suggestions. A failed or empty article search leaves the topic suggestions visible. The default shortlist requires no external request.
+With research keywords, **Find matching articles** in the alternatives section runs the Crossref title search within the same journal scope. Each result links to a matching article. **Back to topic matches** restores the OpenAlex suggestions. A failed or empty article search leaves the topic suggestions visible. The default shortlist requires no external request.
 
 ## Preparation and verification
 

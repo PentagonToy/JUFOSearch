@@ -23,8 +23,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
-from catalogue import search_titles, search_profiles, snapshot, hydrate, index
-from recommendations import PEER_LIMIT, recommend
+from catalogue import DATA, search_titles, search_profiles, snapshot, hydrate, index
+from recommendations import PEER_LIMIT, recommend, reference_scope
 import oa_policy as oa
 
 JUFO = "https://jufo-rest.csc.fi/v2.1"
@@ -198,8 +198,8 @@ def search_prepared(query):
     return list(matches.values()), True
 
 
-def search_research_topics(concepts):
-    related = search_profiles(concepts, TOPIC_VARIANTS, PROFILE_HINTS)
+def search_research_topics(concepts, *, scope=None):
+    related = search_profiles(concepts, TOPIC_VARIANTS, PROFILE_HINTS, scope=scope)
     anchors = {label for concept, label in concepts.items()
                if concept in PROFILE_HINTS or concept == "computational fluid dynamics"}
     if anchors:
@@ -296,7 +296,7 @@ def find_venue(identifiers):
     return None
 
 
-def topic_works(topic, keywords=None, minimum=1):
+def topic_works(topic, keywords=None, minimum=1, *, scope=None):
     global crossref_checked
     since = date.today().year - 9
     parameters = {
@@ -319,12 +319,17 @@ def topic_works(topic, keywords=None, minimum=1):
                     raise
                 time.sleep(max(1, int(retry_after)))
     venues = {}
+    identifiers_by_issn = index()[4] if scope is not None else None
     for item in data["message"]["items"]:
         titles = item.get("title") or []
         names = item.get("container-title") or []
         identifiers = {issn for issn in item.get("ISSN", []) if ISSN.fullmatch(issn)}
         doi = item.get("DOI")
         if not (titles and names and identifiers and doi):
+            continue
+        if scope is not None and not any(
+            key in scope for issn in identifiers for key in identifiers_by_issn.get(issn.replace("-", "").upper(), ())
+        ):
             continue
         title = unescape(re.sub(r"</?[A-Za-z][^>]*>", "", titles[0]))
         text = title
@@ -347,10 +352,11 @@ def keyword_rank(works):
     return (-max((len(work["keywords"]) for work in works), default=0), -len(coverage), -len(works))
 
 
-def search_keywords(topics):
+def search_keywords(topics, *, scope=None):
     venues = {}
     notices = []
     successful = 0
+    lookup_options = {} if scope is None else {"scope": scope}
     deadline = time.monotonic() + 25
     lookups = [(" ".join(topics), "Combined keyword", 2)] if len(topics) > 1 else []
     lookups.extend((topic, label, 1) for topic, label in topics.items())
@@ -358,7 +364,7 @@ def search_keywords(topics):
         try:
             if time.monotonic() >= deadline:
                 raise OSError("Article lookup budget exhausted")
-            batch = topic_works(topic, keywords=topics, minimum=minimum)
+            batch = topic_works(topic, keywords=topics, minimum=minimum, **lookup_options)
         except (OSError, ValueError, KeyError, TypeError):
             notices.append(f"{label} article lookup unavailable.")
             continue
@@ -383,7 +389,7 @@ def search_keywords(topics):
                 if "Some JUFO records unavailable." not in notices:
                     notices.append("Some JUFO records unavailable.")
                 continue
-            if row is None:
+            if row is None or (scope is not None and row["jufo_id"] not in scope):
                 continue
             match = matches.setdefault(row["jufo_id"], dict(row, examples=[], matched_keywords=[], keyword_total=len(topics)))
             works = {work["doi"]: work for work in match["examples"]}
@@ -536,6 +542,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 keywords = parameters.get("keywords", [""])[0].strip()
+                mode = parameters.get("mode", ["topics"])[0]
+                if mode not in {"topics", "articles"} or (mode == "articles" and not keywords):
+                    self.send_json(400, {"error": "Enter research keywords to find matching articles."})
+                    return
+                notices = []
                 if keywords:
                     concepts = keyword_topics(keywords) if len(keywords) <= 160 else {}
                     if not 1 <= len(concepts) <= 8:
@@ -544,18 +555,28 @@ class Handler(BaseHTTPRequestHandler):
                     reference_id = int(reference)
                     if reference_id not in index()[0]:
                         raise KeyError(reference_id)
-                    rows = [row for row in search_research_topics(concepts) if row["jufo_id"] != reference_id][:PEER_LIMIT]
-                    for row in rows:
-                        row["recommendation_reason"] = "Matched keywords: " + ", ".join(row["profile_keywords"])
-                    notice = None
+                    scope = reference_scope(reference_id, str(DATA))
+                    if not scope:
+                        rows = []
+                        notices = ["No shared topic data for this journal."]
+                    elif mode == "articles":
+                        rows, notices = search_keywords(concepts, scope=scope)
+                    else:
+                        rows = search_research_topics(concepts, scope=scope)
+                        for row in rows[:PEER_LIMIT]:
+                            if len(row["profile_keywords"]) < len(concepts):
+                                row["recommendation_reason"] = "Matched keywords: " + ", ".join(row["profile_keywords"])
                 else:
                     rows, notice = recommend(int(reference))
+                    if notice:
+                        notices.append(notice)
+                rows = rows[:PEER_LIMIT]
                 rows = hydrate(rows)
                 add_agreements(rows)
                 add_quartiles(rows)
                 add_publishing_models(rows)
                 self.send_json(200, {"results": [compact_result(row) for row in rows],
-                                     "notices": [notice] if notice else []})
+                                     "notices": notices})
             except KeyError:
                 self.send_json(404, {"error": "Reference journal not found."})
             except (OSError, ValueError):

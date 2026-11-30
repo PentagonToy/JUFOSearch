@@ -13,6 +13,7 @@ import catalogue
 
 PEER_LIMIT = 24
 MINIMUM_SCORE = 0.32
+MINIMUM_OVERLAP = 0.04
 
 
 def overlap(first, second):
@@ -69,6 +70,24 @@ def cached_peers(reference, source):
         raise ValueError("Related journal data unavailable") from error
 
 
+@lru_cache(maxsize=32)
+def reference_scope(reference, source):
+    try:
+        with closing(sqlite3.connect((Path(source) / "journals.sqlite3").as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+            seed = connection.execute("SELECT profile FROM peer_profiles WHERE id=?", (reference,)).fetchone()
+            if seed is None:
+                return {}
+            profile = json.loads(zlib.decompress(seed[0]))
+            scope = {}
+            for key, _, _, packed, _ in peer_records(connection, reference, profile):
+                similarity = overlap(profile, json.loads(zlib.decompress(packed)))
+                if similarity >= MINIMUM_OVERLAP:
+                    scope[key] = similarity
+            return scope
+    except (sqlite3.Error, zlib.error) as error:
+        raise ValueError("Related journal data unavailable") from error
+
+
 def peer_records(connection, reference, profile):
     columns = "SELECT id, level, score, profile, fields FROM peer_profiles"
     if not connection.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='peer_postings'").fetchone():
@@ -99,7 +118,7 @@ def select_peers(reference_citedness, reference_fields, profile, records):
 
         other = json.loads(zlib.decompress(raw_profile))
         similarity = overlap(profile, other)
-        if similarity < 0.04:
+        if similarity < MINIMUM_OVERLAP:
             continue
         topic_fit = math.sqrt(similarity)
         if topic_fit * citation_fit - penalty < MINIMUM_SCORE - 1e-12:

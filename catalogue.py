@@ -217,16 +217,17 @@ def topic_index():
     return vocabulary, postings
 
 
-def search_profiles(concepts, variants, hints=None):
+def search_profiles(concepts, variants, hints=None, *, scope=None):
     vocabulary, postings = topic_index()
     by_id = index()[0]
     matched = {}
     for concept, label in concepts.items():
         phrases = [(terms, 1) for phrase in variants.get(concept, (concept,)) if (terms := words(phrase))]
         phrases.extend((words(phrase), .8) for phrase in (hints or {}).get(concept, ()))
-        scores = []
+        scores = {}
         for key, (_, terms, heading, strong) in vocabulary.items():
             score = 0
+            heading_match = False
             for phrase, confidence in phrases:
                 # Keep a specific method intact; broader discovery uses explicit hints
                 if not phrase <= terms:
@@ -234,14 +235,22 @@ def search_profiles(concepts, variants, hints=None):
                 if confidence < 1 and not phrase <= strong:
                     continue
                 score = max(score, confidence * (1 + .25 * len(phrase & heading) / len(phrase)))
+                heading_match |= confidence == 1 and phrase <= heading
             if score:
-                scores.append((score, key))
-        matched[label] = dict((key, score) for score, key in scores)
+                scores[key] = (score, heading_match)
+        matched[label] = scores
 
     evidence = defaultdict(dict)
+    heading_matches = defaultdict(set)
+    prefer_headings = scope is None and len(concepts) > 1
     for label, candidates in matched.items():
-        for topic, value in candidates.items():
+        for topic, (value, heading_match) in candidates.items():
             for key, share in zip(*postings.get(topic, ())):
+                if scope is not None and key not in scope:
+                    continue
+                # shortcut: ignore thin heading matches until article-level evidence is available here
+                if prefer_headings and heading_match and share >= .015:
+                    heading_matches[key].add(label)
                 found = (value * share, topic)
                 if found > evidence[key].get(label, (0, "")):
                     evidence[key][label] = found
@@ -257,8 +266,11 @@ def search_profiles(concepts, variants, hints=None):
             continue
         explanation = {vocabulary[topic][0] for _, topic in found.values()}
         score = math.exp(sum(math.log(value) for value, _ in found.values()) / len(found))
+        if scope is not None:
+            score *= math.sqrt(scope[key])
         row = dict(by_id[key], profile_keywords=coverage, keyword_total=len(concepts),
                    matched_topics=sorted(explanation), topic_match=True)
-        ranked.append((len(coverage), score, key, row))
+        direct = len(heading_matches.get(key, ()))
+        ranked.append((-len(coverage), -direct, -score, key, row))
 
-    return [item[3] for item in sorted(ranked, key=lambda item: (-item[0], -item[1], item[2]))]
+    return [row for *_, row in sorted(ranked)]

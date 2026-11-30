@@ -34,11 +34,13 @@
           <button class="primary" type="submit">Search</button>
         </div>
         <details class="research-keywords">
-          <summary>Add research keywords</summary>
+          <summary>Add research keywords <button id="keyword-help-button" class="keyword-help" type="button" aria-label="About research keywords" aria-describedby="keyword-tooltip">?</button></summary>
           <label for="research-keywords">Research keywords</label>
           <input id="research-keywords" type="search" maxlength="160" placeholder="e.g. CFD, ML, turbulence" aria-describedby="research-help">
-          <p id="research-help">Use commas to separate topics. Keywords guide the alternative journal suggestions.</p>
+          <p id="research-help">Separate topics with commas.</p>
         </details>
+        <span id="keyword-tooltip" class="oa-tooltip" role="tooltip" popover="auto">Research keywords refine Alternative journals for the journal you search for.</span>
+        <div id="applied-keywords" class="applied-keywords" role="status" hidden></div>
       </form>
       <div class="search-tools">
         <div id="recent-searches" class="recent-searches" role="group" aria-label="Recent searches on this browser" hidden>
