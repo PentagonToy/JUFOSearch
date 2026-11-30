@@ -7,6 +7,7 @@ import re
 import sqlite3
 import zlib
 import unicodedata
+from array import array
 from collections import Counter, defaultdict
 from contextlib import closing
 from difflib import get_close_matches
@@ -57,6 +58,10 @@ def prefix_abbreviation(query, title):
 
 @lru_cache(maxsize=8)
 def snapshot(name):
+    return read_snapshot(name)
+
+
+def read_snapshot(name):
     with gzip.open(DATA / (name + ".json.gz"), "rt", encoding="utf-8") as stream:
         data = json.load(stream)
     if name in {"search", "titles"}:
@@ -187,25 +192,29 @@ def build_topic_index(data, identifiers):
                 profiles[key][topic] = max(profiles[key].get(topic, 0), count)
 
     postings = defaultdict(list)
+    normalized = {}
     for key, profile in profiles.items():
         total = sum(profile.values())
         if not total:
             continue
-        for topic, count in profile.items():
-            if count / total >= .005:
-                postings[topic].append((key, count / total))
-
-    normalized = {key: {topic: count / sum(profile.values()) for topic, count in profile.items()}
-                  for key, profile in profiles.items() if sum(profile.values())}
+        shares = {topic: count / total for topic, count in profile.items()}
+        normalized[key] = shares
+        for topic, share in shares.items():
+            if share >= .005:
+                postings[topic].append((key, share))
     return vocabulary, postings, normalized
 
 
 @lru_cache(maxsize=1)
 def topic_index():
-    data = snapshot("search")
+    data = read_snapshot("search")
     vocabulary = {key: (name, set(terms), set(heading), set(strong))
                   for key, (name, terms, heading, strong) in data["vocabulary"].items()}
-    return vocabulary, data["postings"]
+    postings = data["postings"]
+    for topic, entries in postings.items():
+        postings[topic] = (array("I", (key for key, _ in entries)),
+                           array("d", (share for _, share in entries)))
+    return vocabulary, postings
 
 
 def search_profiles(concepts, variants, hints=None):
@@ -232,22 +241,24 @@ def search_profiles(concepts, variants, hints=None):
     evidence = defaultdict(dict)
     for label, candidates in matched.items():
         for topic, value in candidates.items():
-            for key, share in postings.get(topic, ()):
+            for key, share in zip(*postings.get(topic, ())):
                 found = (value * share, topic)
                 if found > evidence[key].get(label, (0, "")):
                     evidence[key][label] = found
 
     ranked = []
+    # Profiles do not prove that two concepts co-occur in one paper.
+    minimum_coverage = min(2, len(concepts))
     for key, found in evidence.items():
         if not by_id[key].get("is_active"):
             continue
         coverage = [label for label in concepts.values() if label in found]
+        if len(coverage) < minimum_coverage:
+            continue
         explanation = {vocabulary[topic][0] for _, topic in found.values()}
         score = math.exp(sum(math.log(value) for value, _ in found.values()) / len(found))
         row = dict(by_id[key], profile_keywords=coverage, keyword_total=len(concepts),
                    matched_topics=sorted(explanation), topic_match=True)
         ranked.append((len(coverage), score, key, row))
 
-    # Match at least two concepts; profiles do not prove they co-occur in one paper
-    return [item[3] for item in sorted(ranked, key=lambda item: (-item[0], -item[1], item[2]))
-            if item[0] >= min(2, len(concepts))]
+    return [item[3] for item in sorted(ranked, key=lambda item: (-item[0], -item[1], item[2]))]

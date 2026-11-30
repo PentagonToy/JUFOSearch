@@ -1,24 +1,28 @@
-# Comparable journal suggestions
+# Similar journal suggestions
 
-The first implementation compares a selected journal with related venues of similar recorded standing. It does not predict manuscript acceptance or replace checking a journal's scope. Keyword discovery remains in the main search results.
+Similar journals finds venues with overlapping research topics and favours those with comparable OpenAlex citation indicators. Check the journal's scope before submitting. Keyword discovery remains in the main search results.
 
 ## Interface
 
-**Similar journals** is a disclosure inside each journal card, below Rankings and above OA routes and Notes. Opening it loads suggestions without blocking the original search. It shows at most six cards. **Show 6 more** reveals up to twelve in total, and **Show fewer** returns to six. Closing and reopening the disclosure preserves its loaded list.
+Open **Similar journals** inside a journal card to load suggestions. The first six matches appear immediately after loading. **Show more** adds up to six at a time, with a maximum of 24. **Show fewer** returns to the first six. Closing and reopening the section preserves its loaded list.
 
-Current filters apply within the prepared twelve suggestions and may leave fewer matches; they do not refill the candidate pool beyond twelve.
+Active filters apply to the ranked shortlist of up to 24 suggestions before the first six matches are shown. A filter can return fewer matches because its search is limited to that shortlist.
 
 Each suggestion shows its title, publisher, JUFO level, a compact range of OpenAlex-derived subject quartiles, the listed APC when known, Aalto support or a verification link, and one shared-topic explanation. Aalto support opens the existing agreement details. Missing prices and support are not interpreted as zero charges or funding entitlement. Clicking the journal title opens its lookup in JUFOSearch.
 
-## Standing and subject fit
+## Ranking by subject fit
 
-Eligible candidates are active journals with an OpenAlex quartile record and a topic profile. The quartile preparation population contains verified journal sources. Exclude the reference and duplicate identities. Require the same evaluated JUFO level, 1–3. An unclassified reference receives no claim of comparable standing.
+Candidates are active JUFO channels with an OpenAlex topic profile. The JUFO catalogue also includes publication series, which can appear when their profiles match. The reference channel is excluded. Profiles are normalised retained topic counts. A candidate needs weighted Jaccard overlap (`S`) of at least 0.04.
 
-The provisional peer band allows at most one quartile of mean distance across shared categories. When categories are disjoint, compare the retained-category means with lower interpretive confidence. Positive citation averages must be within a symmetric factor of 2.5. Two genuine zero averages may match without division. Missing indicators never become zero. All metric comparisons use the same prepared OpenAlex edition and source population, not a mixture of JIF, SJR and OpenAlex values.
+Rank candidates by `sqrt(S) × (0.80 + 0.08 × Q + 0.12 × R) × C`, with 0.05 subtracted for an explicit JUFO level 0. A recorded level of 1, 2 or 3 and an unclassified level all receive zero adjustment. Return up to 24 candidates scoring at least 0.32. Break ties by greater topic overlap, then by JUFO ID. Each card displays the shared topic with the largest common profile weight.
 
-Topic profiles are normalised retained topic counts. Require weighted Jaccard overlap of at least 0.04. Order eligible candidates in successive nondominated fronts of topic overlap and citation proximity, so a candidate cannot precede another that is better on both axes. Within a front, the provisional tie-break is `0.6 * sqrt(topic_overlap) + 0.4 * citation_proximity`, with a small penalty for repeating an already selected topic profile. These are implementation choices awaiting researcher review, not validated quality measurements.
+- `Q` is one minus the mean absolute quartile difference across shared subject areas divided by three.
+- `R` is one minus the mean absolute difference in relative rank across those same areas. Relative rank is `(rank − 1) / (population − 1)`, with zero at the top of the field. This can distinguish journals within the same quartile.
+- `C = 1 / (1 + (G / 1.15)²)`, where `G = log₂((1 + reference citedness) / (1 + candidate citedness))`. Citedness is the OpenAlex two-year mean from the same snapshot for both journals. Adding one limits the effect of small differences near zero. If reference citedness is missing, use 1. If only candidate citedness is missing, use 0.55 to account for weaker evidence of comparable standing.
 
-For the shipped AECS example, CST and CTM appear within six and Computers and Fluids within twelve. JFM and Combustion and Flame are excluded through the standing rules, without a journal blacklist. Energy and AI lies outside the title-only citation band but remains a candidate in relevant keyword discovery. Example journals are regression cases, not a hard-coded recommendation list.
+`Q` and `R` use 0.5 when there is no shared ranked area. With complete data, the score treats differences in citation indicators symmetrically above and below the reference journal. These indicators derive from the same OpenAlex snapshot described in the [metric method](metrics.md). Citedness can vary across fields and publication types. We use it as evidence of journal standing alongside topic overlap and field-specific ranks. The weights and cutoffs are heuristic and require researcher review.
+
+In the shipped data, Science is the sole suggestion for Nature. PLOS ONE appears in the first six suggestions for Scientific Reports. For Applications in Energy and Combustion Science, Proceedings of the Combustion Institute appears first, and Combustion and Flame appears below Combustion Theory and Modelling and Combustion Science and Technology.
 
 ## Keyword discovery and evidence
 
@@ -30,8 +34,8 @@ The optional Crossref check searches article titles only. It neither requests no
 
 ## Preparation and verification
 
-`scripts/prepare_search.py` prepares title/topic postings and normalised peer profiles from the tracked source snapshots. A read-only SQLite store supplies only the journal records required by a response. Indexed peer profiles constrain candidates by JUFO level and citation band before decompression; a bounded process cache retains up to 128 recommendation lists. Callers receive fresh row dictionaries to keep response enrichment out of the cache. Source hashes reject stale indices. The complete source catalogue and topic exports remain available for refresh and validation.
+`scripts/prepare_search.py` prepares title/topic postings and normalised peer profiles from the tracked source snapshots. A read-only SQLite index lists the active journal IDs for every topic. The recommender considers only profiles sharing at least one topic and skips decoding a profile or its subject rankings if its maximum possible score is below the cutoff. It loads full journal records for the selected results. Older prepared databases without the topic index scan all profiles. A process cache retains up to 128 recommendation lists. Callers receive fresh row dictionaries for response enrichment.
 
-Tests check identity, bounded output, same-level standing, citation/quartile bounds, genuine zero and missing values, title-only evidence and contextual PDF interpretation. Twelve reference cases across combustion, fluids, energy, general science and medicine have been checked against the technical constraints. This does not establish researcher-assessed relevance or acceptance difficulty; broader relevance review remains necessary before treating the ranking as calibrated.
+Tests check bounded output, cross-level recommendations, the explicit level-0 penalty, proximity within and across quartiles, and the effect of large citation gaps and missing metrics. They also compare the recommendations and their order with a full scan. The ranking still needs a broader researcher assessment of topical relevance.
 
 APC prices are dated list-price observations from OpenAlex's public Sources snapshot, stored separately from Aalto agreement terms. They are not reported historical payments, discounted invoices or guarantees of current charges. See the [project guide](guide.md) for refresh commands and the [metric method](metrics.md) for the comparison population.

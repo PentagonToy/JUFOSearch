@@ -943,10 +943,84 @@ function oaGuidance(journal, signal) {
 
 function similarJournals(journal, signal) {
   const section = element("details", null, "similar");
-  section.append(sectionSummary("Similar journals", "peers"));
+  const summary = sectionSummary("Similar journals", "peers");
+  section.append(summary);
   const status = element("p", "Finding similar journals…", "metadata");
   status.setAttribute("role", "status");
-  let loaded = false, pending = false;
+  let data, pending = false, displayedFilters;
+  const render = () => {
+    const active = selectedFilters();
+    const currentFilters = JSON.stringify(active);
+    if (currentFilters === displayedFilters) return;
+    displayedFilters = currentFilters;
+    while (section.lastElementChild !== summary) section.lastElementChild.remove();
+    const peers = active.length
+      ? data.results.filter(row => passesFilters(journalFacts(row), active))
+      : data.results;
+    if (!peers.length) {
+      status.textContent = data.notices[0] || (active.length ? "No suggestions match the current filters." : "No similar journals found.");
+      section.append(status);
+      return;
+    }
+    const list = element("div", null, "peer-list");
+    const append = rows => {
+      for (const row of rows) {
+        const card = element("article", null, "peer");
+        const heading = element("h3");
+        const anchor = element("a", row.title);
+        anchor.href = "/?" + new URLSearchParams({q: row.issn_electronic || row.issn_print || row.title, from:"similar"});
+        heading.append(anchor);
+        const ranks = element("div", null, "peer-ranks");
+        ranks.append(rankBadge(row.level == null ? "JUFO unclassified" : "JUFO " + row.level, row.level));
+        const values = row.quartiles?.fields.map(field => field.quartile) ?? [];
+        if (values.length) {
+          const first = Math.min(...values), last = Math.max(...values);
+          ranks.append(element("span", "OpenAlex Q" + first + (last > first ? "–Q" + last : "")));
+        } else {
+          ranks.append(element("span", "OpenAlex quartile unavailable"));
+        }
+        const fees = element("p", null, "peer-fees");
+        fees.append(priceLink(row), " · ");
+        if (row.agreement) {
+          const value = journalFacts(row).fee;
+          const support = element("button", "Aalto " + value.toLowerCase(), "text-button");
+          support.type = "button";
+          support.addEventListener("click", () => showAgreement(row, sciFree(row.title)));
+          fees.append(support);
+        } else fees.append(link("Check Aalto support", sciFree(row.title)));
+        card.append(heading, element("p", publisherName(row), "peer-publisher"), ranks, fees, element("p", row.recommendation_reason));
+        list.append(card);
+      }
+    };
+    const pageSize = 6;
+    append(peers.slice(0, pageSize));
+    section.append(element("p", "JUFO · OpenAlex", "metadata"), list);
+    if (peers.length > pageSize) {
+      const more = element("button", null, "secondary");
+      more.type = "button";
+      let visible = pageSize;
+      const updateButton = () => {
+        const remaining = peers.length - visible;
+        more.textContent = remaining ? "Show " + Math.min(pageSize, remaining) + " more" : "Show fewer";
+        more.setAttribute("aria-expanded", String(visible > pageSize));
+      };
+      more.addEventListener("click", () => {
+        if (visible < peers.length) {
+          const start = visible;
+          visible = Math.min(visible + pageSize, peers.length);
+          append(peers.slice(start, visible));
+          list.children[start].querySelector("h3 a").focus({preventScroll: true});
+        } else {
+          for (const card of [...list.children].slice(pageSize)) card.remove();
+          visible = pageSize;
+        }
+        updateButton();
+      });
+      updateButton();
+      section.append(more);
+    }
+  };
+
   const load = async () => {
     if (pending) return;
     pending = true;
@@ -955,72 +1029,31 @@ function similarJournals(journal, signal) {
     section.append(status);
     try {
       const response = await fetch("/api/recommend?" + new URLSearchParams({id: journal.jufo_id}), {signal});
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
       if (signal.aborted) return;
-      loaded = true;
-      const active = selectedFilters();
-      const peers = data.results.filter(row => passesFilters(journalFacts(row), active));
-      if (!peers.length) {
-        status.textContent = data.notices[0] || (active.length ? "No suggestions match the current filters." : "No comparable journals found.");
-        return;
-      }
-      const list = element("div", null, "peer-list");
-      const append = rows => {
-        for (const row of rows) {
-          const card = element("article", null, "peer");
-          const heading = element("h3");
-          const anchor = element("a", row.title);
-          anchor.href = "/?" + new URLSearchParams({q: row.issn_electronic || row.issn_print || row.title, from:"similar"});
-          heading.append(anchor);
-          const ranks = element("div", null, "peer-ranks");
-          ranks.append(rankBadge("JUFO " + row.level, row.level));
-          const values = row.quartiles.fields.map(field => field.quartile);
-          const first = Math.min(...values), last = Math.max(...values);
-          ranks.append(element("span", "OpenAlex Q" + first + (last > first ? "–Q" + last : "")));
-          const fees = element("p", null, "peer-fees");
-          fees.append(priceLink(row), " · ");
-          if (row.agreement) {
-            const value = journalFacts(row).fee;
-            const support = element("button", "Aalto " + value.toLowerCase(), "text-button");
-            support.type = "button";
-            support.addEventListener("click", () => showAgreement(row, sciFree(row.title)));
-            fees.append(support);
-          } else fees.append(link("Check Aalto support", sciFree(row.title)));
-          card.append(heading, element("p", publisherName(row), "peer-publisher"), ranks, fees, element("p", row.recommendation_reason));
-          list.append(card);
-        }
-      };
-      append(peers.slice(0, 6));
-      status.remove();
-      section.append(element("p", "JUFO · OpenAlex", "metadata"), list);
-      if (peers.length > 6) {
-        const more = element("button", "Show " + (peers.length - 6) + " more", "secondary");
-        more.type = "button";
-        more.setAttribute("aria-expanded", "false");
-        let expanded = false;
-        more.addEventListener("click", () => {
-          expanded = !expanded;
-          if (expanded) append(peers.slice(6, 12));
-          else for (const card of [...list.children].slice(6)) card.remove();
-          more.textContent = expanded ? "Show fewer" : "Show " + (peers.length - 6) + " more";
-          more.setAttribute("aria-expanded", String(expanded));
-          if (expanded) list.children[6].querySelector("h3 a").focus({preventScroll: true});
-        });
-        section.append(more);
-      }
+      data = result;
+      render();
     } catch (error) {
       if (signal.aborted) return;
+      data = undefined;
+      displayedFilters = undefined;
       status.textContent = "Similar journals unavailable.";
+      section.append(status);
       const retry = element("button", "Try again", "text-button peer-retry");
       retry.type = "button";
-      retry.onclick = () => { retry.remove(); status.textContent = "Finding similar journals…"; load(); };
+      retry.onclick = load;
       section.append(retry);
     } finally {
       pending = false;
     }
   };
-  section.addEventListener("toggle", () => { if (section.open && !loaded) load(); });
+  section.addEventListener("toggle", () => {
+    if (!section.open) return;
+    if (data) render();
+    else load();
+  });
+  section.addEventListener("peer-filters-change", () => { if (section.open && data) render(); });
   return section;
 }
 
@@ -1062,6 +1095,9 @@ function showResults(journals, signal) {
     page = 0;
     reset.hidden = !active.length;
     renderPage();
+    for (const section of cards.querySelectorAll(".similar[open]")) {
+      section.dispatchEvent(new Event("peer-filters-change"));
+    }
   }
 
   function renderPage() {

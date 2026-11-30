@@ -34,9 +34,9 @@ The five most recent searches stay in the current browser's local storage. Openi
 
 ## Read the results
 
-**Rankings** combines JUFO history and recent annual levels with a separate OpenAlex quartile table. The subject-area table includes the edition and snapshot date. Hover over a quartile for its field-specific rank; assistive technology also receives the rank. These are JUFOSearch calculations from OpenAlex, not official JCR quartiles. Missing comparisons remain unavailable. See the [metric method and refresh procedure](metrics.md). They do not affect the default search order. The [related-journal strategy](recommendations.md) documents the first peer implementation and its limits.
+**Rankings** combines JUFO history and recent annual levels with a separate table of quartiles calculated from OpenAlex. The subject-area table includes the edition and snapshot date. Hover over a quartile for its field-specific rank. Assistive technology also receives the rank. The quartiles do not affect the default search order. See the [metric method and refresh procedure](metrics.md).
 
-**Similar journals** sits inside each journal card and loads only when opened. It shows six comparable peers, can reveal six more and can collapse back to six. These use the same recorded JUFO level, adjacent-or-equal derived quartiles and a bounded citation range, then balance topic overlap and metric proximity. Missing comparable data does not become a low-ranked journal. Recommendation quality still needs researcher review.
+**Similar journals** loads on demand. Active filters apply to the top 24 suggestions. The card shows the first six matches and reveals up to six more per click. The score combines topic overlap, shared subject rankings and the gap in OpenAlex two-year mean citedness, with a small penalty for a recorded JUFO level 0. See the [recommendation method](recommendations.md).
 
 The header uses the JUFOSearch wordmark without an icon. Headings, controls and body text share locally served IBM Plex Sans at 400, 500 and 600 weights, with the original font licence under `public/fonts/`.
 
@@ -62,7 +62,7 @@ Tracked files under `data/` are compressed public metadata, not a private databa
 python3.12 -B -m scripts.refresh_catalogue --bulk /absolute/path/massa.json.zip --cache /absolute/path/source-cache
 ```
 
-The refresh also prepares title/topic postings and a read-only SQLite store of compressed journal records. Multi-page searches display the first page while the remaining matches load; full-result filters become available after loading completes. Open card sections are preserved. Search loads the small title index and only the matching detailed records, so the first request does not parse the full JUFO export or rebuild every topic profile. Run `python3.12 -B -m scripts.prepare_search` after changing the source catalogue or topic snapshot independently. Source checksums reject stale indices.
+The refresh builds title and topic indexes, peer profiles and a read-only SQLite store of compressed journal records. Topic search keeps posting IDs and weights in numeric arrays and builds result rows only for journals with the required keyword coverage. Search loads detailed records for the current batch. For broad searches, the first page appears while the remaining matches load. Filters become available after all batches arrive, and open card sections are preserved. Run `python3.12 -B -m scripts.prepare_search` after changing the source catalogue or topic snapshot independently. Source checksums reject stale indexes.
 
 The script obtains full v2.1 series records and checks coverage against every series ID in the bulk export. It then retrieves OpenAlex topic descriptors and source profiles by registered ISSNs, plus the FinELib Elsevier list. Downloads are bounded and resumable within the same day; an older cache is refreshed. Each snapshot is replaced atomically after its preparation succeeds. A failed refresh exits with an error; do not publish an incomplete set of files.
 

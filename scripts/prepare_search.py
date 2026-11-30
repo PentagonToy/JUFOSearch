@@ -4,21 +4,30 @@ import hashlib
 import json
 import sqlite3
 import zlib
+from collections import defaultdict
 
 from catalogue import DATA, build_title_index, build_topic_index, snapshot
 
 
 def build_peer_tables(connection, journals, vocabulary, profiles, metrics):
     connection.execute("CREATE TABLE peer_profiles (id INTEGER PRIMARY KEY, level INTEGER, score REAL, profile BLOB, fields TEXT)")
+    postings = defaultdict(list)
     for row in journals:
         key = row["jufo_id"]
-        metric = metrics.get(str(key))
         profile = profiles.get(key)
-        if row.get("is_active") and row.get("level") in (1, 2, 3) and metric and profile:
+        if row.get("is_active") and profile:
+            level = row.get("level")
+            metric = metrics.get(str(key), {})
+            fields = metric.get("fields", [])
             compact = {topic.removeprefix("https://openalex.org/"): value for topic, value in profile.items()}
             connection.execute("INSERT INTO peer_profiles VALUES (?, ?, ?, ?, ?)",
-                               (key, row["level"], metric["score"], zlib.compress(json.dumps(compact).encode()), json.dumps(metric["fields"])))
-    connection.execute("CREATE INDEX peer_standing ON peer_profiles(level, score)")
+                               (key, level, metric.get("score"), zlib.compress(json.dumps(compact).encode()), json.dumps(fields)))
+            for topic in compact:
+                postings[topic].append(key)
+    connection.execute("CREATE TABLE peer_postings (topic TEXT PRIMARY KEY, journal_ids BLOB NOT NULL) WITHOUT ROWID")
+    connection.executemany("INSERT INTO peer_postings VALUES (?, ?)",
+                           ((topic, zlib.compress(json.dumps(sorted(ids), separators=(",", ":")).encode()))
+                            for topic, ids in postings.items()))
     connection.execute("CREATE TABLE topic_names (id TEXT PRIMARY KEY, name TEXT)")
     connection.executemany("INSERT INTO topic_names VALUES (?, ?)",
                            ((key.removeprefix("https://openalex.org/"), value[0]) for key, value in vocabulary.items()))

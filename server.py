@@ -185,10 +185,10 @@ def search_prepared(query):
     concepts = keyword_topics(query)
     multiple = len(concepts) > 1 or bool(re.search(r"[,;，]", query))
     terms = set(title_keywords(query))
-    title_overlap = any(len(terms.intersection(title_keywords(row["title"]))) >= max(2, len(terms) - 1)
-                        for row in rows)
-    if not multiple and rows and normalised not in TOPIC_ALIASES and (len(terms) < 2 or title_overlap):
-        return rows, False
+    if not multiple and rows and normalised not in TOPIC_ALIASES:
+        if len(terms) < 2 or any(len(terms.intersection(title_keywords(row["title"]))) >= max(2, len(terms) - 1)
+                                 for row in rows):
+            return rows, False
 
     related = search_profiles(concepts, TOPIC_VARIANTS, PROFILE_HINTS)
     anchors = {label for concept, label in concepts.items()

@@ -63,12 +63,17 @@ class CatalogueTests(unittest.TestCase):
                         vocabulary=vocabulary, postings=postings, profiles=profiles, journals=self.rows)
         self.source = patch.object(catalogue, "snapshot", side_effect=prepared)
         self.source.start()
+        read_snapshot = catalogue.read_snapshot
+        self.topic_source = patch.object(catalogue, "read_snapshot",
+                                         side_effect=lambda name: prepared(name) if name == "search" else read_snapshot(name))
+        self.topic_source.start()
         self.network = patch.object(server, "download", side_effect=AssertionError("Search must be offline"))
         self.network.start()
         self.details = patch.object(server, "hydrate", side_effect=lambda rows: rows)
         self.details.start()
 
     def tearDown(self):
+        self.topic_source.stop()
         self.source.stop()
         self.network.stop()
         self.details.stop()

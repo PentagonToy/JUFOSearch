@@ -1,4 +1,4 @@
-"""Related venues must remain comparable and preserve source evidence."""
+"""Related venues must share topics and preserve source evidence."""
 
 import unittest
 import gzip
@@ -64,24 +64,28 @@ class RecommendationTests(unittest.TestCase):
         self.assertIn({"currency":"EUR","amount":1790}, row["apc"]["prices"])
         self.assertNotIn("agreement", row)
         self.assertEqual(row["apc"]["snapshot_date"], "2026-10-14")
-    def test_shipped_aecs_peers_are_bounded_comparable_and_not_promoted_by_prestige(self):
+    def test_shipped_aecs_peers_include_thematically_close_journals_across_levels(self):
         rows, notice = recommendations.recommend(88900)
         self.assertIsNone(notice)
         ids = [row["jufo_id"] for row in rows]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertLessEqual(len(ids), 12)
-        self.assertTrue({53762, 53763} <= set(ids[:6]))
-        self.assertIn(53957, ids)
-        self.assertTrue({88900, 60428, 53760, 91703}.isdisjoint(ids))
-        metrics = catalogue.snapshot("quartiles")["journals"]
-        reference = metrics["88900"]
+        self.assertEqual(len(ids), 14)
+        self.assertTrue({53760, 53762, 53763, 65455} <= set(ids[:6]))
+        self.assertTrue({88900, 60428}.isdisjoint(ids))
+        self.assertEqual({row["level"] for row in rows if row["level"] is not None}, {1, 2, 3})
+        self.assertGreater(ids.index(53760), ids.index(53762))
+        self.assertNotIn(65559, ids)  # Progress in Energy and Combustion Science
         for row in rows:
-            self.assertEqual(row["level"], 1)
             self.assertTrue(row["is_active"])
-            metric = metrics[str(row["jufo_id"])]
-            self.assertLessEqual(recommendations.field_distance(reference, metric), 1)
-            self.assertLessEqual(max(reference["score"], metric["score"]) / min(reference["score"], metric["score"]), 2.5)
             self.assertTrue(row["recommendation_reason"])
+
+    def test_shipped_nature_results_distinguish_flagship_and_megajournal_peers(self):
+        nature, _ = recommendations.recommend(63759)
+        reports, _ = recommendations.recommend(71431)
+        self.assertEqual([row["jufo_id"] for row in nature], [66851])  # Science
+        reports_ids = [row["jufo_id"] for row in reports]
+        self.assertIn(65163, reports_ids[:6])  # PLOS ONE
+        self.assertTrue({63759, 63766}.isdisjoint(reports_ids))  # Nature, Nature Communications
 
     def test_missing_standing_is_not_a_zero_or_a_peer_promise(self):
         rows = {1: {"jufo_id": 1, "level": None, "is_active": True}}
@@ -90,17 +94,50 @@ class RecommendationTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 recommendations.recommend(2)
 
-    def test_real_zero_scores_can_match_without_division_or_metric_fabrication(self):
-        rows = {key: {"jufo_id": key, "level": 1, "is_active": True} for key in (1, 2, 3)}
-        fields = [{"id": "f", "quartile": 4}]
-        data = {"metrics": {str(key): {"score": score, "fields": fields} for key, score in ((1, 0), (2, 0), (3, 2))},
-                "peers": {key: {"t": 1} for key in rows}, "vocabulary": {"t": ["Shared topic"]}}
-        with patch.object(catalogue, "DATA", self.peer_database(rows, data)):
-            self.assertEqual([row["jufo_id"] for row in recommendations.recommend(1)[0]], [2])
+    def test_peer_ranking_balances_topics_citedness_field_ranks_and_explicit_jufo_zero(self):
+        rows = {key: {"jufo_id": key, "level": level, "is_active": key != 7}
+                for key, level in enumerate((1, 1, 3, None, 1, 1, 1, 2, 0, 1, 1, 1, 1, 1), start=1)}
+        peers = {key: {"t": 1} for key in rows}
+        peers.update({5: {"u": 1}, 11: {"t": 0.5, "u": 0.5}, 14: {"t": 0.1, "u": 0.9}})
+        ranks = {key: (2, 30) for key in rows if key != 12}
+        ranks.update({6: (4, 80), 10: (2, 45)})
+        data = {
+            "metrics": {str(key): {"score": 30 if key == 13 else 4,
+                                   "fields": [{"id": "f", "quartile": quartile, "rank": rank, "total": 100}]}
+                        for key, (quartile, rank) in ranks.items()},
+            "peers": peers,
+            "vocabulary": {"t": ["Shared topic"], "u": ["Unrelated topic"]},
+        }
+        database = self.peer_database(rows, data)
+        with patch.object(catalogue, "DATA", database):
+            peers, notice = recommendations.recommend(1)
+            self.assertIsNone(notice)
+            self.assertEqual([row["jufo_id"] for row in peers], [2, 3, 4, 8, 10, 9, 6, 11, 12])
+            self.assertIsNone(peers[2]["level"])
+            self.assertTrue(recommendations.recommend(12)[0])
+
+            with sqlite3.connect(database / "journals.sqlite3") as connection:
+                indexed = list(recommendations.peer_records(connection, 1, {"t": 1}))
+                self.assertNotIn(5, [row[0] for row in indexed])
+                connection.execute("DROP TABLE peer_postings")
+            recommendations.cached_peers.cache_clear()
+            self.assertEqual(recommendations.recommend(1), (peers, notice))
 
     def test_peer_lookup_does_not_load_search_or_profile_snapshots(self):
         with patch.object(catalogue, "snapshot", side_effect=AssertionError("No bulk parsing on peer lookup")):
-            self.assertEqual(len(recommendations.recommend(88900)[0]), 12)
+            self.assertEqual(len(recommendations.recommend(60428)[0]), 24)
+
+    def test_recommendation_route_returns_filterable_results_past_the_first_twelve(self):
+        handler = server.Handler.__new__(server.Handler)
+        handler.path = "/api/recommend?id=60428"
+        with patch.object(handler, "send_json") as response:
+            handler.do_GET()
+        status, data = response.call_args.args
+        self.assertEqual(status, 200)
+        rows = data["results"]
+        self.assertEqual(len(rows), 24)
+        self.assertFalse(any(row.get("level") in (2, 3) for row in rows[:12]))
+        self.assertIn(58655, {row["jufo_id"] for row in rows[12:] if row.get("level") == 2})
 
     def test_runtime_search_uses_compiled_indices_and_loads_only_matching_details(self):
         catalogue.index.cache_clear()

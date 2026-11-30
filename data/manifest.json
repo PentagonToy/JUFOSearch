@@ -26,8 +26,8 @@
     },
     "journals.sqlite3": {
       "filename": "journals.sqlite3",
-      "bytes": 37060608,
-      "sha256": "b07d4d59943a6e4c179aa822f7af70d7ea5351835c8cb11e2fa2a14bc58f5cb2"
+      "bytes": 44605440,
+      "sha256": "3904d58747c94b534047f16ffd506f0811ece0c7aa553d1f2529e84713ceabaa"
     },
     "peers": {
       "filename": "peers.json.gz",
