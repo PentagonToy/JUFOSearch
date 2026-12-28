@@ -636,3 +636,8 @@ main.search-started #status[hidden] { display: block !important; visibility: hid
 /* Use one interface face and consistent rank-label typography. */
 body, button, input, select, textarea { font-family: "Hanken Grotesk", sans-serif; }
 .rank-badge, .journal-row-level { font-size: 12px; font-weight: 500; }
+
+/* Extend the journal rail to the height of the detail pane on wide screens. */
+@media (min-width: 851px) {
+  .comparison-workspace:not(.single-result) > .journal-list { align-self: stretch; }
+}
