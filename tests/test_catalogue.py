@@ -153,12 +153,15 @@ class CatalogueTests(unittest.TestCase):
         combined = []
         offset = 0
         while True:
-            handler.path = f"/api/search?q=journal&mode=fast&offset={offset}"
+            handler.path = f"/api/search?q=journal&mode=fast&first=100&offset={offset}"
             with (patch.object(server, "snapshot", side_effect=lambda name: self.data[name]),
                   patch.object(server, "add_agreements"), patch.object(handler, "send_json") as response):
                 handler.do_GET()
             data = response.call_args.args[1]
             self.assertLessEqual(len(data["results"]), 1000)
+            if offset == 0:
+                self.assertEqual(len(data["results"]), 100)
+                self.assertEqual(data["next_offset"], 100)
             combined.extend(data["results"])
             if data["next_offset"] is None:
                 break
@@ -194,7 +197,9 @@ class SnapshotTests(unittest.TestCase):
             with patch.object(server, "datetime") as clock:
                 clock.now.return_value = datetime(2026, 11, 20)
                 server.add_agreements(rows)
-            self.assertEqual(rows[0]["agreement"]["discount"], 100)
+            self.assertIsNone(rows[0]["agreement"])
+            self.assertEqual(rows[0]["agreement_status"], "expired")
+            self.assertIn("2027", rows[0]["agreement_notice"]["text"])
             for query in ("ml, pasr", "CFD, ML, SGS, TCI"):
                 rows, _ = server.search_prepared(query)
                 self.assertIn(88900, [row["jufo_id"] for row in rows[:25]])

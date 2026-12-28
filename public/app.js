@@ -250,7 +250,8 @@ function journalFacts(journal) {
   const agreement = journal.agreement;
   const fee = agreement?.status === "quota_exhausted" ? "Quota exhausted"
     : agreement?.discount === 100 ? "Fully covered"
-    : agreement ? agreement.discount + "% discount" : "Check SciFree";
+    : agreement ? agreement.discount + "% discount"
+    : journal.agreement_status === "expired" ? "Agreement ended" : "Check SciFree";
   return {
     level: journal.level == null ? "Unclassified" : String(journal.level),
     publisher: publisherName(journal),
@@ -545,6 +546,9 @@ function renderJournal(journal, signal, keywords) {
   const price = element("small");
   price.append(priceLink(journal));
   support.append(price);
+  if (!journal.agreement_notice && agreement?.until) {
+    support.append(element("small", "Agreement ends " + agreement.until + "; check current quota and eligibility."));
+  }
   facts.append(
     fact("JUFO level", level, null, "rank-panel rank-" + rankTier(journal.level)),
     support,
@@ -553,6 +557,11 @@ function renderJournal(journal, signal, keywords) {
       model === "Diamond OA" ? "No APC · JUFO" : null)
   );
   article.append(facts);
+  if (journal.agreement_notice) {
+    const notice = element("p", journal.agreement_notice.text, "agreement-notice");
+    notice.append(" ", link("Aalto guidance", journal.agreement_notice.source));
+    article.append(notice);
+  }
 
   if (journal.examples?.length) {
     const evidence = element("details", null, "evidence");
@@ -979,6 +988,12 @@ function alternativeJournals(journal, signal, keywords) {
       return;
     }
     const list = element("div", null, "peer-list");
+    const agreementNotice = peers.find(row => row.agreement_notice)?.agreement_notice;
+    if (agreementNotice) {
+      const notice = element("p", agreementNotice.text, "agreement-notice");
+      notice.append(" ", link("Aalto guidance", agreementNotice.source));
+      section.append(notice);
+    }
     const append = rows => {
       for (const row of rows) {
         const card = element("article", null, "peer");
@@ -1131,6 +1146,8 @@ function showResults(journals, signal, keywords) {
   }));
   let filteredRows = rows;
   let page = 0;
+  let selectedId = null;
+  const detailCache = new Map();
   for (const field of filterFields) {
     const name = field.dataset.field;
     const present = new Set(rows.map(row => row.values[name]));
@@ -1143,6 +1160,7 @@ function showResults(journals, signal, keywords) {
       const checkbox = element("input");
       checkbox.type = "checkbox";
       checkbox.value = value;
+      checkbox.setAttribute("aria-label", field.querySelector("summary").firstChild.textContent.trim() + ": " + value);
       label.append(checkbox, element("span", value));
       return label;
     }));
@@ -1172,8 +1190,58 @@ function showResults(journals, signal, keywords) {
     const pages = Math.max(1, Math.ceil(filteredRows.length / size));
     const start = page * size;
     const end = Math.min(start + size, filteredRows.length);
-    const existing = new Map([...cards.children].map(card => [Number(card.dataset.jufoId), card]));
-    cards.replaceChildren(...filteredRows.slice(start, end).map(({journal}) => existing.get(journal.jufo_id) || renderJournal(journal, signal, keywords)));
+    const visible = filteredRows.slice(start, end);
+    const single = filteredRows.length === 1;
+    if (!visible.some(({journal}) => journal.jufo_id === selectedId)) selectedId = visible[0]?.journal.jufo_id;
+    const workspace = element("div", null, "comparison-workspace");
+    workspace.classList.toggle("single-result", single);
+    const list = element("div", null, "journal-list");
+    list.setAttribute("aria-label", "Journal results");
+    list.tabIndex = -1;
+    const detail = element("section", null, "journal-detail");
+    detail.setAttribute("aria-label", "Selected journal details");
+    const back = element("button", "Back to results", "back-to-results secondary");
+    back.hidden = single;
+    back.type = "button";
+    back.addEventListener("click", () => {
+      list.scrollIntoView({block: "start"});
+      list.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+    });
+    const detailContent = element("div", null, "journal-detail-content");
+    detail.append(back, detailContent);
+    function selectJournal(journal) {
+      selectedId = journal.jufo_id;
+      for (const button of list.querySelectorAll("button[data-journal-id]")) {
+        const selected = Number(button.dataset.journalId) === selectedId;
+        button.setAttribute("aria-pressed", String(selected));
+      }
+      if (!detailCache.has(selectedId)) detailCache.set(selectedId, renderJournal(journal, signal, keywords));
+      detailContent.replaceChildren(detailCache.get(selectedId));
+      for (const section of detail.querySelectorAll(".similar[open]")) {
+        section.dispatchEvent(new Event("peer-filters-change"));
+      }
+    }
+    for (const {journal, values} of visible) {
+      const button = element("button", null, "journal-row");
+      button.type = "button";
+      button.dataset.journalId = journal.jufo_id;
+      const metadata = element("span", null, "journal-row-meta");
+      metadata.append(element("span", publisherName(journal), "journal-row-publisher"),
+        element("span", values.model, "journal-row-model"),
+        element("span", values.fee, "journal-row-support"));
+      button.append(element("span", journal.title, "journal-row-title"),
+        element("span", journal.level == null ? "Unclassified" : "JUFO " + journal.level, "journal-row-level rank-" + rankTier(journal.level)),
+        metadata);
+      button.addEventListener("click", () => {
+        selectJournal(journal);
+        if (matchMedia("(max-width: 850px)").matches) detail.scrollIntoView({block: "start"});
+      });
+      list.append(button);
+    }
+    list.hidden = single;
+    workspace.append(list, detail);
+    cards.replaceChildren(workspace);
+    if (visible.length) selectJournal(visible.find(({journal}) => journal.jufo_id === selectedId).journal);
     filterStatus.textContent = filteredRows.length ? (pages > 1 ? `${start + 1}–${end} of ` : "")
       + `${filteredRows.length} ${filteredRows.length === 1 ? "journal" : "journals"}`
       + (filteredRows.length !== rows.length ? ` · Filtered from ${rows.length}` : "")
@@ -1214,9 +1282,10 @@ async function loadSearchPages(params, readPage, progress = () => {}, firstPage 
   const pages = [first];
   if (first.next_offset != null) firstPage(first);
   if (first.next_offset == null) return pages;
-  if (Number.isInteger(first.total) && first.total <= 100000 && first.next_offset === 1000) {
+  if (Number.isInteger(first.total) && first.total <= 100000
+      && [100, 1000].includes(first.next_offset) && first.results.length === first.next_offset) {
     const offsets = [];
-    for (let offset = 1000; offset < first.total; offset += 1000) offsets.push(offset);
+    for (let offset = first.next_offset; offset < first.total; offset += 1000) offsets.push(offset);
     let next = 0, completed = first.results.length;
     await Promise.all(Array.from({length: Math.min(3, offsets.length)}, async () => {
       while (next < offsets.length) {
@@ -1253,6 +1322,7 @@ async function search(query, mode = "fast", remember = true, keywords = keywords
   const queryKey = query.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ")
     .replace(/\s*[,;，]\s*/g, ", ");
   const params = new URLSearchParams({q: queryKey, mode, batch: "5"});
+  if (mode === "fast") params.set("first", "100");
   queryInput.value = query;
   const terms = [...new Set(keywords.split(/[,;，]/).map(term => term.trim()).filter(Boolean))];
   appliedKeywords.replaceChildren("Applied to alternatives", ...terms.map(term => element("span", term)));

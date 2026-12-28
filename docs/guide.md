@@ -22,7 +22,7 @@ JCT policy results do not confirm APC funding. Aalto's prior licence policy rema
 
 ### Journal discovery
 
-Use the single box for a journal title, ISSN, initials or up to eight keywords separated by commas or semicolons. Examples include `Computers and fluids`, `0045-7930`, `C&F`, `ml, pasr` and `CFD, ML, SGS, TCI`. Space-separated recognised abbreviations also work. Exact titles and identifiers take priority. Initials can identify several journals; compare titles and ISSNs.
+Use the single box for a journal title, ISSN, initials or up to eight keywords separated by commas or semicolons. Examples include `Computers and fluids`, `0045-7930`, `C&F`, `ml, pasr` and `CFD, ML, SGS, TCI`. Space-separated recognised abbreviations also work. Exact titles and identifiers take priority. Initials can identify several journals; compare titles and ISSNs. Select a journal in the results list to inspect its details alongside the list; on narrow screens the details follow the list.
 
 Title and topic searches use prepared metadata. Ordinary searches do not wait for Crossref, JUFO or FinELib requests. Filters apply to the complete returned set, including inactive and unclassified JUFO series records. Results show 50 journals per page by default, with options for 100 or 150.
 
@@ -38,11 +38,11 @@ The five most recent searches stay in the current browser's local storage. Openi
 
 **Alternative journals** loads on demand. Open **Add research keywords** below the search box to guide suggestions with your own topics while keeping the journal lookup. Active filters apply to the top 24 suggestions. The card shows the first six matches and reveals up to six more per click. The score combines topic overlap, shared subject rankings and the gap in OpenAlex two-year mean citedness, with a small penalty for a recorded JUFO level 0. See the [recommendation method](recommendations.md).
 
-The header uses the JUFOSearch wordmark without an icon. Headings, controls and body text share locally served IBM Plex Sans at 400, 500 and 600 weights, with the original font licence under `public/fonts/`.
+The interface uses the locally served Hanken Grotesk font and a neutral search workspace. A single search result opens directly; multiple results appear beside the selected journal's details. The font licence is in `public/fonts/HANKEN-LICENSE.txt`.
 
 The theme button follows the device preference initially and saves a manual light or dark choice only in this browser. JUFO and quartile badges share four colour tiers: JUFO 3/Q1 indigo, 2/Q2 blue, 1/Q3 ochre, and 0/unclassified/Q4 slate. The visible labels retain each metric's meaning; shared colour does not convert one classification into the other.
 
-Listed APC prices appear beneath Aalto support, with the original currency and an OpenAlex source link. EUR is preferred when reported, otherwise USD or another reported currency. The price snapshot is 2026-10-14 and is not an invoice quote. Discounts, taxes, eligibility and article types can change the payable amount; no discounted invoice amount is inferred. Missing prices remain unavailable.
+Agreement status uses 1 January 2027 as its earliest effective date, even before that date. Elsevier's 2026 agreement does not cover articles accepted from 2027; check Aalto for any new agreement. Other agreements retain their recorded expiry and observation dates and still require verification. Listed APC prices appear beneath Aalto support, with the original currency and an OpenAlex source link. EUR is preferred when reported, otherwise USD or another reported currency. The price snapshot is 2026-10-14 and is not an invoice quote. Discounts, taxes, eligibility and article types can change the payable amount; no discounted invoice amount is inferred. Missing prices remain unavailable.
 
 A journal title opens its publisher website when a usable URL is present. APC support links to dated agreement details or Aalto SciFree. Agreement licences and journal licences remain distinct. The footer gives the JUFO snapshot date; source dates and agreement expiry are retained in the data and agreement dialog. Eligibility, article types and quotas still require checking with Aalto.
 
@@ -79,7 +79,7 @@ node --test tests/*.cjs
 
 Tests cover prepared search without network access, complete pagination, initials, Unicode, missing levels, history, topic explanations, title-only article evidence, agreement matching and compressed responses. The snapshot checks also exercise the shipped data.
 
-Vercel serves `public/` and runs `api/search.py` using the shared handler. `data/**` must be included in the Function bundle. Prepared API results are returned in batches of at most 1,000 records; the client collects every batch before enabling filters, with at most three page requests in flight when a total count is available. JSON responses support gzip. Complete successful responses are cached on the CDN for five minutes; source failures are not cached. Legacy journal pagination remains available, `mode=auto` and `mode=fast` use prepared discovery, and `mode=articles` explicitly requests live paper evidence.
+Vercel serves `public/` and runs `api/search.py` using the shared handler. `data/**` must be included in the Function bundle. Prepared API results are returned in batches of at most 1,000 records. The browser requests an initial batch of 100, then collects the rest before enabling filters, with at most three page requests in flight when a total count is available. JSON responses support gzip. Complete successful responses are cached on the CDN for five minutes; source failures are not cached. Legacy journal pagination remains available, `mode=auto` and `mode=fast` use prepared discovery, and `mode=articles` explicitly requests live paper evidence.
 
 ## Refresh listed APCs
 

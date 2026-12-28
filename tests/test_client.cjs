@@ -54,6 +54,7 @@ test("listed APCs prefer an available euro price and never infer Aalto funding",
   assert.equal(value('listedAPC({apc:{prices:[{currency:"EUR",amount:-1},{currency:"USD",amount:NaN}]}})'), null);
   assert.equal(value('listedAPC({})'), null);
   assert.equal(value('journalFacts({apc:{prices:[{currency:"EUR",amount:0}]}}).fee'), "Check SciFree");
+  assert.equal(value('journalFacts({agreement_status:"expired"}).fee'), "Agreement ended");
 });
 
 test("main results and peer suggestions preserve every active filter", () => {
@@ -78,6 +79,25 @@ test("large result sets load completely with at most three parallel page request
   assert.deepEqual(offsets.sort((a,b)=>a-b), [0,1000,2000,3000,4000]);
   assert.equal(maximum, 3);
   assert.deepEqual(Array.from(pages.flatMap(page=>page.results)), Array.from({length:4501},(_,i)=>i));
+});
+
+test("small first batch preserves order and loads the rest concurrently", async () => {
+  const offsets = [];
+  let active = 0, maximum = 0;
+  context.readSmallFirst = async params => {
+    const offset = Number(params.get("offset") || 0);
+    const size = offset ? 1000 : 100;
+    offsets.push(offset);
+    maximum = Math.max(maximum, ++active);
+    await new Promise(resolve => setTimeout(resolve, offset === 100 ? 8 : 1));
+    active--;
+    return {results: Array.from({length: Math.min(size, 2501 - offset)}, (_, i) => offset + i),
+      total: 2501, next_offset: offset + size < 2501 ? offset + size : null};
+  };
+  const pages = await vm.runInContext('loadSearchPages(new URLSearchParams({q:"ml",first:"100"}),readSmallFirst)', context);
+  assert.deepEqual(offsets.sort((a,b) => a-b), [0,100,1100,2100]);
+  assert.equal(maximum, 3);
+  assert.deepEqual(Array.from(pages.flatMap(page => page.results)), Array.from({length:2501}, (_,i) => i));
 });
 
 test("first results become available before remaining pages finish", async () => {

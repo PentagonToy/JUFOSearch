@@ -56,7 +56,7 @@ ISSN_FIELDS = ("issn_electronic", "issn_print", "issnl")
 RESULT_FIELDS = (
     "jufo_id", "title", "publisher_name", *ISSN_FIELDS, "website", "is_active",
     "level", "level_history", "year_start", "okm_disciplines", "matched_acronym", "examples",
-    "topic_match", "matched_keywords", "keyword_total", "agreement", "agreement_status",
+    "topic_match", "matched_keywords", "keyword_total", "agreement", "agreement_status", "agreement_notice",
     "profile_keywords", "matched_topics", "quartiles", "publishing_model",
     "recommendation_reason",
     "apc",
@@ -196,6 +196,13 @@ def search_prepared(query):
         matches[row["jufo_id"]] = row
 
     return list(matches.values()), True
+
+
+@lru_cache(maxsize=8)
+def cached_prepared(query):
+    """Reuse ranking across pages of the same prepared search."""
+    rows, topic_mode = search_prepared(query)
+    return tuple(rows), topic_mode
 
 
 def search_research_topics(concepts, *, scope=None):
@@ -417,12 +424,14 @@ def search_topic(topic):
 
 
 def add_agreements(rows):
-    today = datetime.now(ZoneInfo("Europe/Helsinki")).date()
+    # Present the 2027 publishing context even before the calendar changes.
+    today = max(datetime.now(ZoneInfo("Europe/Helsinki")).date(), date(2027, 1, 1))
     lookup = any(row.get("is_active") and journal_identifiers(row) for row in rows)
-    titles, checked = agreements() if lookup and today <= AGREEMENT_END else (None, None)
+    titles, checked = agreements() if lookup else (None, None)
     for row in rows:
         row["agreement"] = None
         row["agreement_status"] = "unverified"
+        row["agreement_notice"] = None
         if not row.get("is_active"):
             continue
         identifiers = journal_identifiers(row)
@@ -446,6 +455,14 @@ def add_agreements(rows):
                 matches.update(titles.get(key, ()))
             if len(matches) == 1:
                 discount, model, title_url = matches.pop()
+                row["agreement_notice"] = {
+                    "text": "2027 Elsevier support unconfirmed.",
+                    "source": AALTO_AGREEMENTS,
+                    "checked": "2026-12-28",
+                }
+                if today > AGREEMENT_END:
+                    row["agreement_status"] = "expired"
+                    continue
                 row["agreement"] = {"discount": discount, "model": model, "source": LIST_URL,
                                     "until": AGREEMENT_END.isoformat(), "checked": checked,
                                     "publisher": "Elsevier", "licence": "CC BY",
@@ -617,11 +634,12 @@ class Handler(BaseHTTPRequestHandler):
                 total = None
                 notices = []
                 if mode in {"fast", "auto"}:
-                    results, topic_mode = search_prepared(query)
+                    results, topic_mode = cached_prepared(query)
                     total = len(results)
-                    if len(results) > offset + 1000:
-                        next_offset = offset + 1000
-                    results = results[offset:offset + 1000]
+                    size = 100 if offset == 0 and parameters.get("first") == ["100"] else 1000
+                    if total > offset + size:
+                        next_offset = offset + size
+                    results = results[offset:offset + size]
                 elif mode == "articles":
                     topic_mode = True
                     results, notices = search_keywords(topics)

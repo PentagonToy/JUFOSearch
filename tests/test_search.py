@@ -12,6 +12,20 @@ import server
 
 
 class JournalSearchTests(unittest.TestCase):
+    def test_prepared_pages_reuse_ranking(self):
+        server.cached_prepared.cache_clear()
+        rows = [{"jufo_id": i} for i in range(1200)]
+        try:
+            with patch.object(server, "search_prepared", return_value=(rows, True)) as search:
+                first, first_topic = server.cached_prepared("example")
+                second, second_topic = server.cached_prepared("example")
+            self.assertEqual(first[:1000], tuple(rows[:1000]))
+            self.assertEqual(second[1000:], tuple(rows[1000:]))
+            self.assertTrue(first_topic and second_topic)
+            search.assert_called_once_with("example")
+        finally:
+            server.cached_prepared.cache_clear()
+
     def test_json_compression_preserves_utf8_and_length(self):
         handler = server.Handler.__new__(server.Handler)
         handler.headers = {"Accept-Encoding": "gzip"}
@@ -249,8 +263,22 @@ class JournalSearchTests(unittest.TestCase):
               patch.object(server, "agreements", return_value=({"00457930": {(100, "Hybrid", "https://www.sciencedirect.com/science/journal/00457930")}}, "2026-11-05"))):
             clock.now.return_value = datetime(2026, 11, 5)
             server.add_agreements([journal])
-        self.assertEqual(journal["agreement"]["discount"], 100)
-        self.assertEqual(journal["agreement"]["publisher"], "Elsevier")
+        self.assertIsNone(journal["agreement"])
+        self.assertEqual(journal["agreement_status"], "expired")
+        self.assertIn("2027", journal["agreement_notice"]["text"])
+
+    def test_elsevier_acceptance_cutoff_remains_visible_after_expiry(self):
+        titles = {"00457930": {(100, "Hybrid", "https://www.sciencedirect.com/science/journal/00457930")}}
+        for day, expected in [(datetime(2026, 12, 31), False), (datetime(2027, 1, 1), False)]:
+            journal = {"is_active": True, "publisher_name": "Pergamon Press", "issnl": "0045-7930"}
+            with (patch.object(server, "datetime") as clock,
+                  patch.object(server, "agreements", return_value=(titles, "2026-11-05"))):
+                clock.now.return_value = day
+                server.add_agreements([journal])
+            self.assertEqual(journal["agreement"] is not None, expected)
+            self.assertIn("2027", journal["agreement_notice"]["text"])
+            if not expected:
+                self.assertEqual(journal["agreement_status"], "expired")
 
 
 if __name__ == "__main__":
