@@ -72,11 +72,10 @@ AALTO_AGREEMENTS = "https://www.aalto.fi/en/services/open-access-agreements-by-p
 SCIFREE_CHECKED = "2026-11-05"
 SCIFREE_TITLES = {
     "29935210": {
-        "publisher": "Wiley", "status": "quota_exhausted", "model": "Pure OA",
-        "until": "2026-12-31", "article_types": "Primary research articles and reviews",
-        "quota": ("The 2026 Wiley full open access quota ran out in early September. "
-                  "The hybrid quota ran out in late October. Aalto lists limited additional "
-                  "funding for full open access journals. Contact acris@aalto.fi."),
+        "publisher": "Wiley", "discount": 100, "model": "Pure OA",
+        "until": "2027-12-31", "article_types": "Primary research articles and reviews",
+        "quota": ("A new Wiley quota is available for articles accepted in 2027. "
+                  "The waiver depends on quota availability at acceptance."),
         "guidelines": "https://finelib.fi/open-access-publishing-in-wiley-journals/",
     },
     "08856125": {

@@ -613,3 +613,26 @@ main:has(#cards .journal-row) .search-tools { max-width: none; }
 @media (max-width: 600px) {
   .results:not(:has(#filters[hidden])) .facet fieldset { inset-inline: 0; }
 }
+
+/* Keep the search and results on the same grid throughout a search. */
+main.search-started:has(#cards:empty) .hero,
+main.search-started:has(#cards .journal-row) .hero,
+main.search-started:has(#cards .single-result) .hero {
+  width: min(100%, 1000px); max-width: none; margin-inline: auto; padding: 1.5rem 0 1rem;
+}
+main.search-started:has(#cards:empty) .hero h1,
+main.search-started:has(#cards .journal-row) .hero h1,
+main.search-started:has(#cards .single-result) .hero h1 {
+  text-align: left; margin: 0 0 .5rem; font-size: 20px;
+}
+main.search-started .hero-symbol { display: none !important; }
+main.search-started #search, main.search-started .search-tools { max-width: none; }
+main.search-started .results,
+main.search-started .results:has(#cards .single-result) { width: min(100%, 1000px); max-width: none; margin-inline: auto; }
+main.search-started #status { min-height: 1.35rem; }
+main.search-started #status[hidden] { display: block !important; visibility: hidden; }
+.hero .primary { min-width: 7rem; }
+
+/* Use one interface face and consistent rank-label typography. */
+body, button, input, select, textarea { font-family: "Hanken Grotesk", sans-serif; }
+.rank-badge, .journal-row-level { font-size: 12px; font-weight: 500; }

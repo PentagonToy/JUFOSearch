@@ -1313,6 +1313,7 @@ async function search(query, mode = "fast", remember = true, keywords = keywords
     saveRecentSearches();
   }
   activeSearch?.abort();
+  document.querySelector("main").classList.add("search-started");
   const request = new AbortController();
   activeSearch = request;
   const submit = document.querySelector("#search button[type=submit]");
@@ -1360,15 +1361,7 @@ async function search(query, mode = "fast", remember = true, keywords = keywords
         }
       }
       return pageData;
-    }, count => { if (!request.signal.aborted) statusLine.textContent = "Loading remaining results… " + count; }, first => {
-      if (request.signal.aborted) return;
-      showResults(first.results, request.signal, keywords);
-      filters.hidden = true;
-      pagination.hidden = true;
-      bottomPagination.hidden = true;
-      filterStatus.textContent = "First " + Math.min(Number(pageSize.value), first.results.length) + " journals · loading remaining results";
-      statusLine.textContent = "Loading remaining results…";
-    });
+    }, count => { if (!request.signal.aborted) statusLine.textContent = "Loading results… " + count; });
     for (data of pages) {
       if (request.signal.aborted) return;
       for (const journal of data.results) {

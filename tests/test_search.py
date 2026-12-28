@@ -267,6 +267,17 @@ class JournalSearchTests(unittest.TestCase):
         self.assertEqual(journal["agreement_status"], "expired")
         self.assertIn("2027", journal["agreement_notice"]["text"])
 
+    def test_verified_wiley_title_uses_2027_quota_not_2026_exhaustion(self):
+        journal = {"is_active": True, "publisher_name": "Wiley", "issnl": "2993-5210"}
+        with (patch.object(server, "datetime") as clock,
+              patch.object(server, "agreements", return_value=({}, "2026-11-05"))):
+            clock.now.return_value = datetime(2026, 12, 28)
+            server.add_agreements([journal])
+        self.assertEqual(journal["agreement"]["until"], "2027-12-31")
+        self.assertEqual(journal["agreement"]["discount"], 100)
+        self.assertIn("2027", journal["agreement"]["quota"])
+        self.assertNotEqual(journal["agreement"].get("status"), "quota_exhausted")
+
     def test_elsevier_acceptance_cutoff_remains_visible_after_expiry(self):
         titles = {"00457930": {(100, "Hybrid", "https://www.sciencedirect.com/science/journal/00457930")}}
         for day, expected in [(datetime(2026, 12, 31), False), (datetime(2027, 1, 1), False)]:
