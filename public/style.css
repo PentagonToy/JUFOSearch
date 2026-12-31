@@ -235,12 +235,6 @@ footer { border-top: 1px solid var(--line); padding: 1.1rem 0 2rem; margin-top: 
 main:has(#cards:empty):has(#status[hidden]) .hero { width: 100%; margin: 0; padding-block: 4rem; }
 main:has(#cards:empty):has(#status[hidden]) h1, main:has(#cards:empty):has(#status[hidden]) .hero-note { text-align: left; margin-inline: 0; }
 .results { border-top: 1px solid var(--line); }
-.results:not(:has(#filters[hidden])) { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 1.5rem; align-items: start; }
-.results:not(:has(#filters[hidden])) > #filters { grid-column: 1; grid-row: 1 / span 4; flex-direction: column; align-items: stretch; position: sticky; top: 1rem; }
-.results:not(:has(#filters[hidden])) > #filters::before { content: "Filter journals"; font-size: .85rem; font-weight: 600; margin-bottom: .35rem; }
-.results:not(:has(#filters[hidden])) > :not(#filters) { grid-column: 2; }
-.results:not(:has(#filters[hidden])) .facet summary { justify-content: space-between; }
-.results:not(:has(#filters[hidden])) .facet fieldset { inset-inline-start: 0; inset-inline-end: auto; }
 .comparison-workspace { display: grid; grid-template-columns: minmax(290px, .85fr) minmax(0, 1.35fr); align-items: start; gap: 1rem; }
 .journal-list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .journal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .75rem; width: 100%; padding: 1rem 1.15rem; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; }
@@ -258,11 +252,6 @@ main:has(#cards:empty):has(#status[hidden]) h1, main:has(#cards:empty):has(#stat
 .agreement-notice { margin: .8rem 0; padding: .8rem 1rem; border-radius: 8px; background: var(--warning-bg); color: var(--warning-text); font-size: .8rem; font-weight: 400; line-height: 1.5; }
 .agreement-notice a { color: inherit; font-weight: 600; }
 .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); font-variant-numeric: tabular-nums; }
-@media (max-width: 1050px) {
-  .results:not(:has(#filters[hidden])) { display: block; }
-  .results:not(:has(#filters[hidden])) > #filters { position: static; flex-direction: row; }
-  .results:not(:has(#filters[hidden])) > #filters::before { width: 100%; }
-}
 @media (max-width: 850px) {
   .wrap { width: min(100% - 2rem, 1500px); }
   .comparison-workspace { grid-template-columns: 1fr; }
@@ -290,8 +279,8 @@ main:has(#cards:empty):has(#status[hidden]) h1, main:has(#cards:empty):has(#stat
 .fee-link:hover { color: var(--accent); }
 .filters { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; min-width: 0; border: 0; padding: 0; margin: 0; }
 #filter-status { color: var(--muted); font-size: .9rem; margin: 0; }
-.result-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
-.result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.result-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-block: 16px; }
+#pagination { margin-inline-start: auto; }
 #catalogue-date { flex-basis: 100%; }
 .result-toolbar:has(#filter-status[hidden]):has(#article-search[hidden]) { display: none; }
 dialog { width: min(40rem, calc(100% - 2rem)); max-height: 85vh; padding: 1.4rem; border: 1px solid var(--line); border-radius: 14px; color: inherit; background: var(--surface); }
@@ -325,7 +314,6 @@ dialog::backdrop { background: rgb(9 17 30 / 58%); }
 .page-navigation [data-page-label] { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .bottom-pagination { justify-content: center; margin-block: 1rem 1.5rem; }
 
-.filters { padding-top: 1.1rem; }
 .facet { position: relative; max-width: 100%; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
 .facet summary { display: flex; align-items: center; gap: .6rem; list-style: none; font-weight: 500; }
 .facet summary::-webkit-details-marker { display: none; }
@@ -377,6 +365,7 @@ dialog::backdrop { background: rgb(9 17 30 / 58%); }
 }
 @media (max-width: 680px) {
   .result-toolbar { align-items: start; }
+  .result-toolbar > .filters { flex-basis: 100%; }
   .pagination { width: 100%; }
   .filters { position: relative; }
   .facet { position: static; }
@@ -495,7 +484,9 @@ main:has(.single-result) .hero h1 { margin: 0 0 .45rem; font-size: 1.8rem; line-
 .hero .primary { padding: .75rem 1.25rem; background: var(--button); color: var(--button-text); }
 .hero .primary:hover { background: var(--button-hover); }
 .hero .research-keywords summary, .hero .preferences-trigger, .hero .text-button, .hero .recent-searches { color: var(--accent); }
-.hero .recent-queries button { background: var(--surface); border-color: var(--line); color: var(--text); }
+.hero .recent-queries button { background: transparent; border-color: transparent; color: var(--text); padding-inline: 8px; }
+.hero .search-tools .text-button { color: var(--muted); }
+.hero .search-tools .text-button:hover { color: var(--accent); }
 .hero .recent-queries button:hover { background: var(--soft); }
 .search-tools { max-width: 720px; margin-top: .5rem; }
 .research-keywords { border: 0; }
@@ -586,13 +577,6 @@ main:has(#cards:empty):has(#status[hidden]) .hero-symbol { display: block; margi
 /* Research index: shared edges, compact metadata and a quiet selected state. */
 main:has(#cards .journal-row) #search,
 main:has(#cards .journal-row) .search-tools { max-width: none; }
-.results:not(:has(#filters[hidden])) { display: block; }
-.results:not(:has(#filters[hidden])) > #filters {
-  position: static; flex-direction: row; align-items: start; padding-top: 1rem;
-}
-.results:not(:has(#filters[hidden])) > #filters::before { width: 100%; color: var(--muted); font-weight: 500; }
-.results:not(:has(#filters[hidden])) .facet summary { justify-content: space-between; }
-.results:not(:has(#filters[hidden])) .facet fieldset { inset-inline-start: 0; inset-inline-end: auto; }
 .facet { background: transparent; }
 .facet summary { min-height: 40px; padding: .5rem .7rem; }
 .comparison-workspace:not(.single-result) { grid-template-columns: minmax(290px, .75fr) minmax(0, 1.25fr); }
@@ -609,9 +593,6 @@ main:has(#cards .journal-row) .search-tools { max-width: none; }
 @media (max-width: 850px) {
   .comparison-workspace:not(.single-result) { grid-template-columns: 1fr; }
   .journal-list { max-height: 22rem; }
-}
-@media (max-width: 600px) {
-  .results:not(:has(#filters[hidden])) .facet fieldset { inset-inline: 0; }
 }
 
 /* Keep the search and results on the same grid throughout a search. */

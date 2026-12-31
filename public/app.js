@@ -988,7 +988,9 @@ function alternativeJournals(journal, signal, keywords) {
       return;
     }
     const list = element("div", null, "peer-list");
-    const agreementNotice = peers.find(row => row.agreement_notice)?.agreement_notice;
+    const currentNotice = journal.agreement_notice;
+    const agreementNotice = peers.map(row => row.agreement_notice).find(notice => notice
+      && (notice.text !== currentNotice?.text || notice.source !== currentNotice?.source));
     if (agreementNotice) {
       const notice = element("p", agreementNotice.text, "agreement-notice");
       notice.append(" ", link("Aalto guidance", agreementNotice.source));

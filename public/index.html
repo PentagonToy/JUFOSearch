@@ -56,20 +56,18 @@
     <section class="results" aria-label="Search results">
       <p id="status" role="status" aria-live="polite" hidden></p>
       <p id="notices" role="status" hidden></p>
-      <fieldset id="filters" class="filters" hidden>
-        <legend class="sr-only">Filter results</legend>
-        <details class="facet" data-field="level"><summary>JUFO level <span></span></summary><fieldset><legend class="sr-only">JUFO level</legend><div class="choices"></div></fieldset></details>
-        <details class="facet" data-field="publisher"><summary>Publisher <span></span></summary><fieldset><legend class="sr-only">Publisher</legend><div class="choices"></div></fieldset></details>
-        <details class="facet" data-field="fee"><summary>APC support <span></span></summary><fieldset><legend class="sr-only">APC support</legend><div class="choices"></div></fieldset></details>
-        <details class="facet" data-field="licence"><summary>Licence <span></span></summary><fieldset><legend class="sr-only">Licence</legend><div class="choices"></div></fieldset></details>
-        <details class="facet" data-field="model"><summary>Publishing model <span></span></summary><fieldset><legend class="sr-only">Publishing model</legend><div class="choices"></div></fieldset></details>
-        <button id="reset-filters" class="text-button" type="button" hidden>Clear filters</button>
-      </fieldset>
       <div class="result-toolbar">
-        <div class="result-summary">
-          <p id="filter-status" role="status" aria-atomic="true" hidden></p>
-          <button id="article-search" class="text-button" type="button" hidden>Find matching articles</button>
-        </div>
+        <p id="filter-status" role="status" aria-atomic="true" hidden></p>
+        <fieldset id="filters" class="filters" hidden>
+          <legend class="sr-only">Filter results</legend>
+          <details class="facet" data-field="level"><summary>JUFO level <span></span></summary><fieldset><legend class="sr-only">JUFO level</legend><div class="choices"></div></fieldset></details>
+          <details class="facet" data-field="publisher"><summary>Publisher <span></span></summary><fieldset><legend class="sr-only">Publisher</legend><div class="choices"></div></fieldset></details>
+          <details class="facet" data-field="fee"><summary>APC support <span></span></summary><fieldset><legend class="sr-only">APC support</legend><div class="choices"></div></fieldset></details>
+          <details class="facet" data-field="licence"><summary>Licence <span></span></summary><fieldset><legend class="sr-only">Licence</legend><div class="choices"></div></fieldset></details>
+          <details class="facet" data-field="model"><summary>Publishing model <span></span></summary><fieldset><legend class="sr-only">Publishing model</legend><div class="choices"></div></fieldset></details>
+          <button id="reset-filters" class="text-button" type="button" hidden>Clear filters</button>
+        </fieldset>
+        <button id="article-search" class="text-button" type="button" hidden>Find matching articles</button>
         <div id="pagination" class="pagination" hidden>
           <label class="page-size" for="page-size">Per page
             <select id="page-size"><option value="50">50</option><option value="100">100</option><option value="150">150</option></select>
